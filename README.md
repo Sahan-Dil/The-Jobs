@@ -1,5 +1,8 @@
 # ⚡ JobHunter & Auto-Applier (Sri Lanka + Global • Vercel Serverless)
 
+
+🔗 **Live App:** [https://the-jobs-sogq.vercel.app/](https://the-jobs-sogq.vercel.app/)
+
 A multi-user, serverless, zero-database job hunting & application assistant. Every user's profile, CV PDF, search filters, and applied jobs tracker are stored **100% privately in their own browser (`localStorage` + IndexedDB)**.
 
 ---
