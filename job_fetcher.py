@@ -2,7 +2,7 @@ import re
 import json
 import time
 import urllib.parse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, wait as cf_wait
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import xml.etree.ElementTree as ET
@@ -238,7 +238,8 @@ def is_worldwide_or_region_compatible(job_loc: str, target_location: str, is_sl:
 # ============================================================
 # SOURCE 1: LinkedIn Guest Public Job Search (Global + Sri Lanka!)
 # ============================================================
-def fetch_linkedin(kw_list: list, location: str, max_days: int, max_count: int) -> list:
+def fetch_linkedin_single(query_str: str, location: str, max_days: int, start: int = 0, max_count: int = 15) -> list:
+    """Single fast HTTP request to LinkedIn public guest search (safe for Vercel 10s limit)."""
     results = []
     headers = {
         "User-Agent": USER_AGENT,
@@ -255,102 +256,79 @@ def fetch_linkedin(kw_list: list, location: str, max_days: int, max_count: int) 
     else:
         f_tpr = "r2592000"
 
-    # Build clean LinkedIn boolean OR query (max 4 keywords so URL stays clean)
-    clean_kws = [k.strip() for k in kw_list[:4] if k.strip()]
-    if not clean_kws:
-        clean_kws = ["Software Engineer"]
-
-    if len(clean_kws) == 1:
-        query_attempts = [clean_kws[0]]
-    else:
-        or_query = " OR ".join(clean_kws)
-        query_attempts = [or_query, clean_kws[0]]
-
     search_loc = location.strip() if location and location.strip() else "Worldwide"
     is_remote_req = is_remote_only_location(search_loc)
     if is_remote_req:
         search_loc = "Worldwide"
 
-    seen_urls = set()
-    for q_idx, query_str in enumerate(query_attempts):
-        if len(results) >= max_count:
-            break
-        if q_idx > 0 and len(results) >= 5:
-            break
-        # Fetch up to 2 pages (20 results) quickly
-        for start in (0, 10):
+    params = {
+        "keywords": query_str,
+        "location": search_loc,
+        "f_TPR": f_tpr,
+        "start": start,
+    }
+    if is_remote_req:
+        params["f_WT"] = "2"
+
+    try:
+        resp = requests.get(
+            "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search",
+            params=params,
+            headers=headers,
+            timeout=(3.0, 4.5),
+        )
+        if resp.status_code != 200:
+            return results
+
+        soup = BeautifulSoup(resp.text, "html.parser")
+        cards = soup.find_all("li")
+        seen_urls = set()
+
+        for card in cards:
+            title_el = card.find("h3", class_="base-search-card__title")
+            comp_el = card.find("h4", class_="base-search-card__subtitle")
+            loc_el = card.find("span", class_="job-search-card__location")
+            link_el = card.find("a", class_="base-card__full-link")
+            time_el = card.find("time")
+
+            if not title_el or not link_el:
+                continue
+
+            title = title_el.get_text(strip=True)
+            company = comp_el.get_text(strip=True) if comp_el else "Company"
+            loc = loc_el.get_text(strip=True) if loc_el else search_loc
+            job_url = link_el.get("href", "").split("?")[0].strip()
+
+            if not job_url or job_url in seen_urls:
+                continue
+            seen_urls.add(job_url)
+
+            posted_dt = time_el.get("datetime") if time_el and time_el.get("datetime") else ""
+            posted_txt = time_el.get_text(strip=True) if time_el else "Recently"
+            if posted_dt:
+                posted_str = posted_dt[:10]
+            else:
+                days_ago = parse_relative_days(posted_txt)
+                posted_str = (datetime.now(timezone.utc) - timedelta(days=days_ago)).strftime("%Y-%m-%d")
+
+            results.append({
+                "id": f"li_{abs(hash(job_url)) % 10000000}",
+                "title": title,
+                "company": company,
+                "location": loc,
+                "url": job_url,
+                "posted_date": posted_str,
+                "source": "LinkedIn",
+                "description": f"{title} at {company} ({loc}). Posted {posted_txt} on LinkedIn. Click 'Open Posting Link' to view full JD and apply via LinkedIn.",
+                "apply_type": "link",
+                "apply_email": "",
+                "salary": "",
+                "is_local_match": is_sri_lanka_location(loc) if is_sri_lanka_location(location) else True,
+            })
             if len(results) >= max_count:
                 break
-            params = {
-                "keywords": query_str,
-                "location": search_loc,
-                "f_TPR": f_tpr,
-                "start": start,
-            }
-            if is_remote_req:
-                params["f_WT"] = "2"
-
-            try:
-                resp = requests.get(
-                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search",
-                    params=params,
-                    headers=headers,
-                    timeout=5,
-                )
-                if resp.status_code != 200:
-                    break
-
-                soup = BeautifulSoup(resp.text, "html.parser")
-                cards = soup.find_all("li")
-                if not cards:
-                    break
-
-                for card in cards:
-                    title_el = card.find("h3", class_="base-search-card__title")
-                    comp_el = card.find("h4", class_="base-search-card__subtitle")
-                    loc_el = card.find("span", class_="job-search-card__location")
-                    link_el = card.find("a", class_="base-card__full-link")
-                    time_el = card.find("time")
-
-                    if not title_el or not link_el:
-                        continue
-
-                    title = title_el.get_text(strip=True)
-                    company = comp_el.get_text(strip=True) if comp_el else "Company"
-                    loc = loc_el.get_text(strip=True) if loc_el else search_loc
-                    job_url = link_el.get("href", "").split("?")[0].strip()
-
-                    if not job_url or job_url in seen_urls:
-                        continue
-                    seen_urls.add(job_url)
-
-                    posted_dt = time_el.get("datetime") if time_el and time_el.get("datetime") else ""
-                    posted_txt = time_el.get_text(strip=True) if time_el else "Recently"
-                    if posted_dt:
-                        posted_str = posted_dt[:10]
-                    else:
-                        days_ago = parse_relative_days(posted_txt)
-                        posted_str = (datetime.now(timezone.utc) - timedelta(days=days_ago)).strftime("%Y-%m-%d")
-
-                    results.append({
-                        "id": f"li_{abs(hash(job_url)) % 10000000}",
-                        "title": title,
-                        "company": company,
-                        "location": loc,
-                        "url": job_url,
-                        "posted_date": posted_str,
-                        "source": "LinkedIn",
-                        "description": f"{title} at {company} ({loc}). Posted {posted_txt} on LinkedIn. Click 'Open Posting Link' to view full JD and apply via LinkedIn.",
-                        "apply_type": "link",
-                        "apply_email": "",
-                        "salary": "",
-                        "is_local_match": is_sri_lanka_location(loc) if is_sri_lanka_location(location) else True,
-                    })
-                    if len(results) >= max_count:
-                        break
-            except Exception as e:
-                print(f"LinkedIn fetch error: {e}")
-                break
+    except Exception as e:
+        print(f"LinkedIn fetch error ({query_str}): {e}")
 
     return results
 
@@ -431,63 +409,45 @@ def _parse_topjobs_rows(html: str, cutoff: datetime, kw_list: list, require_kw_f
     return items
 
 
-def fetch_topjobs(kw_list: list, location: str, cutoff: datetime, max_count: int) -> list:
-    headers = {"User-Agent": USER_AGENT}
-    results = []
-    seen = set()
-
+def _extract_target_city(location: str) -> str:
     loc_lower = (location or "").strip().lower()
-    target_city = ""
     for city in ("colombo", "kandy", "galle", "negombo", "gampaha", "jaffna", "matara", "kurunegala", "dehiwala", "kalutara"):
         if city in loc_lower:
-            target_city = city
-            break
+            return city
+    return ""
 
-    # 1. Keyword POST searches on TopJobs (up to 3 user keywords)
-    search_kws = [k.strip() for k in kw_list[:3] if k.strip()]
-    for kw in search_kws:
-        if len(results) >= max_count:
-            break
-        try:
-            resp = requests.post(
-                "https://www.topjobs.lk/applicant/vacancybyfunctionalarea.jsp",
-                data={"txtKeyWord": kw, "FA": "ALL"},
-                headers=headers,
-                timeout=6,
-            )
-            if resp.status_code == 200:
-                parsed = _parse_topjobs_rows(resp.text, cutoff, kw_list, require_kw_filter=True, target_city=target_city)
-                for item in parsed:
-                    k = normalize_key(item["company"], item["title"])
-                    if k not in seen:
-                        seen.add(k)
-                        results.append(item)
-                        if len(results) >= max_count:
-                            break
-        except Exception as e:
-            print(f"TopJobs POST error ({kw}): {e}")
 
-    # 2. Also scan TopJobs IT-Software/DB/QA/Web feed (FA=SDQ) and filter locally for broader matches
-    if len(results) < max_count:
-        try:
-            resp = requests.get(
-                "https://www.topjobs.lk/applicant/vacancybyfunctionalarea.jsp?FA=SDQ",
-                headers=headers,
-                timeout=6,
-            )
-            if resp.status_code == 200:
-                parsed = _parse_topjobs_rows(resp.text, cutoff, kw_list, require_kw_filter=bool(kw_list), target_city=target_city)
-                for item in parsed:
-                    k = normalize_key(item["company"], item["title"])
-                    if k not in seen:
-                        seen.add(k)
-                        results.append(item)
-                        if len(results) >= max_count:
-                            break
-        except Exception as e:
-            print(f"TopJobs SDQ error: {e}")
+def fetch_topjobs_keyword(kw: str, kw_list: list, location: str, cutoff: datetime, max_count: int) -> list:
+    headers = {"User-Agent": USER_AGENT}
+    target_city = _extract_target_city(location)
+    try:
+        resp = requests.post(
+            "https://www.topjobs.lk/applicant/vacancybyfunctionalarea.jsp",
+            data={"txtKeyWord": kw, "FA": "ALL"},
+            headers=headers,
+            timeout=(3.0, 4.5),
+        )
+        if resp.status_code == 200:
+            return _parse_topjobs_rows(resp.text, cutoff, kw_list, require_kw_filter=True, target_city=target_city)[:max_count]
+    except Exception as e:
+        print(f"TopJobs POST error ({kw}): {e}")
+    return []
 
-    return results
+
+def fetch_topjobs_sdq(kw_list: list, location: str, cutoff: datetime, max_count: int) -> list:
+    headers = {"User-Agent": USER_AGENT}
+    target_city = _extract_target_city(location)
+    try:
+        resp = requests.get(
+            "https://www.topjobs.lk/applicant/vacancybyfunctionalarea.jsp?FA=SDQ",
+            headers=headers,
+            timeout=(3.0, 4.5),
+        )
+        if resp.status_code == 200:
+            return _parse_topjobs_rows(resp.text, cutoff, kw_list, require_kw_filter=bool(kw_list), target_city=target_city)[:max_count]
+    except Exception as e:
+        print(f"TopJobs SDQ error: {e}")
+    return []
 
 
 # ============================================================
@@ -498,61 +458,58 @@ def fetch_ikman(kw_list: list, max_days: int, max_count: int) -> list:
     results = []
     seen = set()
 
-    search_kws = [k.strip() for k in kw_list[:2] if k.strip()] or ["software"]
-    for kw in search_kws:
-        if len(results) >= max_count:
-            break
-        try:
-            url = f"https://ikman.lk/en/ads/sri-lanka/jobs?query={urllib.parse.quote(kw)}"
-            resp = requests.get(url, headers=headers, timeout=6)
-            if resp.status_code != 200:
+    kw = (kw_list[0].strip() if kw_list else "") or "software"
+    try:
+        url = f"https://ikman.lk/en/ads/sri-lanka/jobs?query={urllib.parse.quote(kw)}"
+        resp = requests.get(url, headers=headers, timeout=(3.0, 4.5))
+        if resp.status_code != 200:
+            return results
+        m = re.search(r"window\.initialData\s*=\s*(\{.*?\});?\s*</script>", resp.text, re.S)
+        if not m:
+            return results
+        data = json.loads(m.group(1))
+        ads = data.get("serp", {}).get("ads", {}).get("data", {}).get("ads", [])
+        for ad in ads:
+            title = ad.get("title", "").strip()
+            slug = ad.get("slug", "").strip()
+            if not title or not slug:
                 continue
-            m = re.search(r"window\.initialData\s*=\s*(\{.*?\});?\s*</script>", resp.text, re.S)
-            if not m:
+            ts_str = ad.get("timeStamp", "")
+            days_ago = parse_relative_days(ts_str)
+            if days_ago > max_days + 0.5:
                 continue
-            data = json.loads(m.group(1))
-            ads = data.get("serp", {}).get("ads", {}).get("data", {}).get("ads", [])
-            for ad in ads:
-                title = ad.get("title", "").strip()
-                slug = ad.get("slug", "").strip()
-                if not title or not slug:
-                    continue
-                ts_str = ad.get("timeStamp", "")
-                days_ago = parse_relative_days(ts_str)
-                if days_ago > max_days + 0.5:
-                    continue
 
-                loc = ad.get("location", "Sri Lanka")
-                loc_display = f"{loc}, Sri Lanka" if "sri lanka" not in loc.lower() else loc
-                company = ad.get("shopName") or "Employer on ikman.lk"
-                job_url = f"https://ikman.lk/en/ad/{slug}"
-                salary = ad.get("price", "")
-                desc = ad.get("description", "") or f"{title} in {loc_display}."
+            loc = ad.get("location", "Sri Lanka")
+            loc_display = f"{loc}, Sri Lanka" if "sri lanka" not in loc.lower() else loc
+            company = ad.get("shopName") or "Employer on ikman.lk"
+            job_url = f"https://ikman.lk/en/ad/{slug}"
+            salary = ad.get("price", "")
+            desc = ad.get("description", "") or f"{title} in {loc_display}."
 
-                k = normalize_key(company, title)
-                if k in seen:
-                    continue
-                seen.add(k)
+            k = normalize_key(company, title)
+            if k in seen:
+                continue
+            seen.add(k)
 
-                posted_str = (datetime.now(timezone.utc) - timedelta(days=days_ago)).strftime("%Y-%m-%d")
-                results.append({
-                    "id": f"ik_{ad.get('id', abs(hash(slug)) % 1000000)}",
-                    "title": title,
-                    "company": company,
-                    "location": loc_display,
-                    "url": job_url,
-                    "posted_date": posted_str,
-                    "source": "ikman.lk",
-                    "description": desc[:1000],
-                    "apply_type": "link",
-                    "apply_email": "",
-                    "salary": salary,
-                    "is_local_match": True,
-                })
-                if len(results) >= max_count:
-                    break
-        except Exception as e:
-            print(f"ikman fetch error ({kw}): {e}")
+            posted_str = (datetime.now(timezone.utc) - timedelta(days=days_ago)).strftime("%Y-%m-%d")
+            results.append({
+                "id": f"ik_{ad.get('id', abs(hash(slug)) % 1000000)}",
+                "title": title,
+                "company": company,
+                "location": loc_display,
+                "url": job_url,
+                "posted_date": posted_str,
+                "source": "ikman.lk",
+                "description": desc[:1000],
+                "apply_type": "link",
+                "apply_email": "",
+                "salary": salary,
+                "is_local_match": True,
+            })
+            if len(results) >= max_count:
+                break
+    except Exception as e:
+        print(f"ikman fetch error ({kw}): {e}")
     return results
 
 
@@ -563,65 +520,60 @@ def fetch_remotive(kw_list: list, location: str, is_sl: bool, cutoff: datetime, 
     results = []
     seen = set()
     headers = {"User-Agent": USER_AGENT}
-    queries = [kw_list[0]] if kw_list else [""]
-    if len(kw_list) > 1:
-        queries.append(kw_list[1])
+    q = kw_list[0] if kw_list else ""
 
-    for q in queries:
-        if len(results) >= max_count:
-            break
-        try:
-            url = "https://remotive.com/api/remote-jobs"
-            if q:
-                url += f"?search={urllib.parse.quote(q)}"
-            resp = requests.get(url, headers=headers, timeout=6)
-            if resp.status_code != 200:
+    try:
+        url = "https://remotive.com/api/remote-jobs"
+        if q:
+            url += f"?search={urllib.parse.quote(q)}"
+        resp = requests.get(url, headers=headers, timeout=(2.5, 4.5))
+        if resp.status_code != 200:
+            return results
+        data = resp.json().get("jobs", [])
+        for item in data:
+            pub_date = parse_iso_or_epoch(item.get("publication_date"))
+            if pub_date < cutoff:
                 continue
-            data = resp.json().get("jobs", [])
-            for item in data:
-                pub_date = parse_iso_or_epoch(item.get("publication_date"))
-                if pub_date < cutoff:
-                    continue
 
-                job_loc = item.get("candidate_required_location") or "Worldwide"
-                if not is_worldwide_or_region_compatible(job_loc, location, is_sl):
-                    continue
+            job_loc = item.get("candidate_required_location") or "Worldwide"
+            if not is_worldwide_or_region_compatible(job_loc, location, is_sl):
+                continue
 
-                title = item.get("title", "")
-                company = item.get("company_name", "")
-                desc = clean_html(item.get("description", ""))
-                tags = item.get("tags", [])
+            title = item.get("title", "")
+            company = item.get("company_name", "")
+            desc = clean_html(item.get("description", ""))
+            tags = item.get("tags", [])
 
-                combined = f"{title} {company} {' '.join(tags)} {desc[:600]}"
-                if kw_list and not match_keywords(combined, kw_list):
-                    continue
+            combined = f"{title} {company} {' '.join(tags)} {desc[:600]}"
+            if kw_list and not match_keywords(combined, kw_list):
+                continue
 
-                k = normalize_key(company, title)
-                if k in seen:
-                    continue
-                seen.add(k)
+            k = normalize_key(company, title)
+            if k in seen:
+                continue
+            seen.add(k)
 
-                email_m = re.search(r"[\w\.-]+@[\w\.-]+\.\w+", desc)
-                apply_email = email_m.group(0) if email_m else ""
+            email_m = re.search(r"[\w\.-]+@[\w\.-]+\.\w+", desc)
+            apply_email = email_m.group(0) if email_m else ""
 
-                results.append({
-                    "id": f"rem_{item.get('id')}",
-                    "title": title,
-                    "company": company,
-                    "location": job_loc,
-                    "url": item.get("url", ""),
-                    "posted_date": pub_date.strftime("%Y-%m-%d"),
-                    "source": "Remotive",
-                    "description": desc[:1200],
-                    "apply_type": "email" if apply_email else "link",
-                    "apply_email": apply_email,
-                    "salary": item.get("salary", ""),
-                    "is_local_match": is_sri_lanka_location(job_loc),
-                })
-                if len(results) >= max_count:
-                    break
-        except Exception as e:
-            print(f"Remotive fetch error: {e}")
+            results.append({
+                "id": f"rem_{item.get('id')}",
+                "title": title,
+                "company": company,
+                "location": job_loc,
+                "url": item.get("url", ""),
+                "posted_date": pub_date.strftime("%Y-%m-%d"),
+                "source": "Remotive",
+                "description": desc[:1200],
+                "apply_type": "email" if apply_email else "link",
+                "apply_email": apply_email,
+                "salary": item.get("salary", ""),
+                "is_local_match": is_sri_lanka_location(job_loc),
+            })
+            if len(results) >= max_count:
+                break
+    except Exception as e:
+        print(f"Remotive fetch error: {e}")
     return results
 
 
@@ -632,7 +584,7 @@ def fetch_remoteok(kw_list: list, location: str, is_sl: bool, cutoff: datetime, 
     results = []
     headers = {"User-Agent": USER_AGENT}
     try:
-        resp = requests.get("https://remoteok.com/api", headers=headers, timeout=6)
+        resp = requests.get("https://remoteok.com/api", headers=headers, timeout=(2.5, 4.5))
         if resp.status_code != 200:
             return results
         data = resp.json()
@@ -692,7 +644,7 @@ def fetch_himalayas(kw_list: list, location: str, is_sl: bool, cutoff: datetime,
     results = []
     headers = {"User-Agent": USER_AGENT}
     try:
-        resp = requests.get("https://himalayas.app/jobs/api?limit=50", headers=headers, timeout=6)
+        resp = requests.get("https://himalayas.app/jobs/api?limit=50", headers=headers, timeout=(2.5, 4.5))
         if resp.status_code != 200:
             return results
         jobs = resp.json().get("jobs", [])
@@ -757,7 +709,7 @@ def fetch_jobicy(kw_list: list, location: str, is_sl: bool, cutoff: datetime, ma
             first_word = kw_list[0].split()[0]
             if len(first_word) >= 2:
                 url += f"&tag={urllib.parse.quote(first_word)}"
-        resp = requests.get(url, headers=headers, timeout=6)
+        resp = requests.get(url, headers=headers, timeout=(2.5, 4.5))
         if resp.status_code != 200:
             return results
         data = resp.json().get("jobs", [])
@@ -818,7 +770,7 @@ def fetch_weworkremotely(kw_list: list, location: str, is_sl: bool, cutoff: date
     ]
     for feed in feeds:
         try:
-            resp = requests.get(feed, headers=headers, timeout=6)
+            resp = requests.get(feed, headers=headers, timeout=(2.5, 4.5))
             if resp.status_code != 200:
                 continue
             root = ET.fromstring(resp.content)
@@ -873,7 +825,7 @@ def fetch_arbeitnow(kw_list: list, location: str, is_sl: bool, cutoff: datetime,
     results = []
     headers = {"User-Agent": USER_AGENT}
     try:
-        resp = requests.get("https://www.arbeitnow.com/api/job-board-api", headers=headers, timeout=6)
+        resp = requests.get("https://www.arbeitnow.com/api/job-board-api", headers=headers, timeout=(2.5, 4.5))
         if resp.status_code != 200:
             return results
         data = resp.json().get("data", [])
@@ -1012,41 +964,58 @@ def search_all_jobs(
 
     per_source_target = max(15, min(30, max_count))
 
-    # Build concurrent tasks based on location intent
+    # Build concurrent single-request tasks (every task runs at most 1 fast HTTP call)
+    clean_kws = [k.strip() for k in kw_list[:4] if k.strip()] or ["Software Engineer"]
+    or_query = " OR ".join(clean_kws)
+
+    executor = ThreadPoolExecutor(max_workers=12)
     tasks = {}
-    with ThreadPoolExecutor(max_workers=8) as executor:
-        # Always query LinkedIn with the exact user location & keywords!
-        tasks[executor.submit(fetch_linkedin, kw_list, loc_clean, max_days, per_source_target)] = "LinkedIn"
 
-        if is_sl:
-            # Sri Lanka dedicated job portals!
-            tasks[executor.submit(fetch_topjobs, kw_list, loc_clean, cutoff, per_source_target)] = "TopJobs.lk"
-            tasks[executor.submit(fetch_ikman, kw_list, max_days, 12)] = "ikman.lk"
+    # Always query LinkedIn with the exact user location & keywords (parallel OR + primary kw)
+    tasks[executor.submit(fetch_linkedin_single, or_query, loc_clean, max_days, 0, per_source_target)] = "LinkedIn"
+    if len(clean_kws) > 1:
+        tasks[executor.submit(fetch_linkedin_single, clean_kws[0], loc_clean, max_days, 0, 12)] = "LinkedIn"
+    else:
+        tasks[executor.submit(fetch_linkedin_single, or_query, loc_clean, max_days, 10, 12)] = "LinkedIn"
 
-            # Optional Worldwide/APAC Remote jobs compatible with Sri Lanka
-            if include_remote:
-                tasks[executor.submit(fetch_remotive, kw_list, loc_clean, True, cutoff, 15)] = "Remotive"
-                tasks[executor.submit(fetch_remoteok, kw_list, loc_clean, True, cutoff, 15)] = "RemoteOK"
-                tasks[executor.submit(fetch_himalayas, kw_list, loc_clean, True, cutoff, 15)] = "Himalayas"
-                tasks[executor.submit(fetch_jobicy, kw_list, loc_clean, True, cutoff, 10)] = "Jobicy"
-        else:
-            # Global / Remote / Other Country
-            tasks[executor.submit(fetch_remotive, kw_list, loc_clean, False, cutoff, per_source_target)] = "Remotive"
-            tasks[executor.submit(fetch_remoteok, kw_list, loc_clean, False, cutoff, per_source_target)] = "RemoteOK"
-            tasks[executor.submit(fetch_himalayas, kw_list, loc_clean, False, cutoff, per_source_target)] = "Himalayas"
-            tasks[executor.submit(fetch_jobicy, kw_list, loc_clean, False, cutoff, 15)] = "Jobicy"
-            tasks[executor.submit(fetch_weworkremotely, kw_list, loc_clean, False, cutoff, 15)] = "WeWorkRemotely"
-            tasks[executor.submit(fetch_arbeitnow, kw_list, loc_clean, False, cutoff, 15)] = "Arbeitnow"
+    if is_sl:
+        # Sri Lanka dedicated job portals in parallel!
+        tasks[executor.submit(fetch_topjobs_sdq, kw_list, loc_clean, cutoff, per_source_target)] = "TopJobs.lk"
+        for kw in clean_kws[:2]:
+            tasks[executor.submit(fetch_topjobs_keyword, kw, kw_list, loc_clean, cutoff, 15)] = "TopJobs.lk"
+        tasks[executor.submit(fetch_ikman, kw_list, max_days, 12)] = "ikman.lk"
 
-        combined_raw = []
-        for future in as_completed(tasks, timeout=9):
-            try:
-                res = future.result(timeout=1)
-                if res:
-                    combined_raw.extend(res)
-            except Exception as e:
-                src = tasks.get(future, "unknown")
-                print(f"Source {src} failed/timed out: {e}")
+        # Optional Worldwide/APAC Remote jobs compatible with Sri Lanka
+        if include_remote:
+            tasks[executor.submit(fetch_remotive, kw_list, loc_clean, True, cutoff, 15)] = "Remotive"
+            tasks[executor.submit(fetch_remoteok, kw_list, loc_clean, True, cutoff, 15)] = "RemoteOK"
+            tasks[executor.submit(fetch_himalayas, kw_list, loc_clean, True, cutoff, 15)] = "Himalayas"
+            tasks[executor.submit(fetch_jobicy, kw_list, loc_clean, True, cutoff, 10)] = "Jobicy"
+    else:
+        # Global / Remote / Other Country
+        tasks[executor.submit(fetch_remotive, kw_list, loc_clean, False, cutoff, per_source_target)] = "Remotive"
+        tasks[executor.submit(fetch_remoteok, kw_list, loc_clean, False, cutoff, per_source_target)] = "RemoteOK"
+        tasks[executor.submit(fetch_himalayas, kw_list, loc_clean, False, cutoff, per_source_target)] = "Himalayas"
+        tasks[executor.submit(fetch_jobicy, kw_list, loc_clean, False, cutoff, 15)] = "Jobicy"
+        tasks[executor.submit(fetch_weworkremotely, kw_list, loc_clean, False, cutoff, 15)] = "WeWorkRemotely"
+        tasks[executor.submit(fetch_arbeitnow, kw_list, loc_clean, False, cutoff, 15)] = "Arbeitnow"
+
+    # Wait up to 6.0s total (never raises TimeoutError; guarantees fast Vercel serverless response!)
+    done, not_done = cf_wait(tasks.keys(), timeout=6.0)
+    combined_raw = []
+    for future in done:
+        try:
+            res = future.result()
+            if res:
+                combined_raw.extend(res)
+        except Exception as e:
+            src = tasks.get(future, "unknown")
+            print(f"Source {src} error: {e}")
+
+    for future in not_done:
+        future.cancel()
+    # Do NOT block waiting for stalled sockets
+    executor.shutdown(wait=False, cancel_futures=True)
 
     # Deduplicate against user's already-applied jobs AND within this batch
     filtered = []

@@ -59,47 +59,66 @@ async def health():
 
 @app.post("/api/jobs/search")
 async def search_jobs(req: SearchRequest):
-    max_count = max(1, min(int(req.max_count or 50), 100))
+    try:
+        max_count = max(1, min(int(req.max_count or 50), 100))
 
-    if isinstance(req.keywords, list):
-        kw_list = [str(k).strip() for k in req.keywords if str(k).strip()]
-    else:
-        kw_list = [k.strip() for k in str(req.keywords or "").replace(";", ",").split(",") if k.strip()]
+        if isinstance(req.keywords, list):
+            kw_list = [str(k).strip() for k in req.keywords if str(k).strip()]
+        else:
+            kw_list = [k.strip() for k in str(req.keywords or "").replace(";", ",").split(",") if k.strip()]
 
-    result = job_fetcher.search_all_jobs(
-        keywords=kw_list,
-        location=req.location,
-        date_filter=req.date_filter,
-        max_count=max_count,
-        include_remote=req.include_remote,
-        applied_urls=set(req.applied_urls or []),
-        applied_keys=set(req.applied_keys or []),
-    )
-
-    profile = req.profile or {}
-    enhanced_jobs = []
-    for j in result["jobs"]:
-        pitch = matcher.generate_tailored_pitch(j, profile, kw_list)
-        j["pitch"] = pitch
-        j["match_score"] = pitch["match"]["score"]
-        j["matched_skills"] = pitch["match"]["matched_skills"]
-        j["highlight"] = pitch["match"]["highlight"]
-        enhanced_jobs.append(j)
-
-    # Sort: when targeting Sri Lanka, keep Sri Lanka local matches prioritized first, then by match score & date
-    if result.get("is_sri_lanka"):
-        enhanced_jobs.sort(
-            key=lambda x: (1 if x.get("is_local_match") else 0, x.get("match_score", 0), x.get("posted_date", "")),
-            reverse=True,
-        )
-    else:
-        enhanced_jobs.sort(
-            key=lambda x: (x.get("match_score", 0), x.get("posted_date", "")),
-            reverse=True,
+        result = job_fetcher.search_all_jobs(
+            keywords=kw_list,
+            location=req.location,
+            date_filter=req.date_filter,
+            max_count=max_count,
+            include_remote=req.include_remote,
+            applied_urls=set(req.applied_urls or []),
+            applied_keys=set(req.applied_keys or []),
         )
 
-    result["jobs"] = enhanced_jobs
-    return result
+        profile = req.profile or {}
+        enhanced_jobs = []
+        for j in result["jobs"]:
+            pitch = matcher.generate_tailored_pitch(j, profile, kw_list)
+            j["pitch"] = pitch
+            j["match_score"] = pitch["match"]["score"]
+            j["matched_skills"] = pitch["match"]["matched_skills"]
+            j["highlight"] = pitch["match"]["highlight"]
+            enhanced_jobs.append(j)
+
+        # Sort: when targeting Sri Lanka, keep Sri Lanka local matches prioritized first, then by match score & date
+        if result.get("is_sri_lanka"):
+            enhanced_jobs.sort(
+                key=lambda x: (1 if x.get("is_local_match") else 0, x.get("match_score", 0), x.get("posted_date", "")),
+                reverse=True,
+            )
+        else:
+            enhanced_jobs.sort(
+                key=lambda x: (x.get("match_score", 0), x.get("posted_date", "")),
+                reverse=True,
+            )
+
+        result["jobs"] = enhanced_jobs
+        return result
+    except Exception as e:
+        print(f"Search endpoint error: {e}")
+        return {
+            "jobs": [],
+            "total_fetched": 0,
+            "shown_count": 0,
+            "skipped_already_applied": 0,
+            "source_counts": {},
+            "date_filter": req.date_filter,
+            "max_days": 7,
+            "is_sri_lanka": job_fetcher.is_sri_lanka_location(req.location),
+            "portal_links": job_fetcher.build_portal_links(
+                req.keywords if isinstance(req.keywords, list) else [str(req.keywords or "")],
+                req.location,
+                7,
+            ),
+            "error": str(e),
+        }
 
 
 @app.post("/api/parse-cv")
