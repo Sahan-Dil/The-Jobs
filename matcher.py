@@ -197,6 +197,7 @@ def generate_tailored_pitch(job: dict, profile: dict = None, search_keywords: li
     phone = (profile.get("phone") or "").strip()
     github = (profile.get("github") or "").strip()
     linkedin = (profile.get("linkedin") or "").strip()
+    cv_public_url = (profile.get("cv_public_url") or "").strip()
     user_title = (profile.get("title") or "").strip() or "professional"
     summary = (profile.get("experience_summary") or "").strip()
 
@@ -210,6 +211,8 @@ def generate_tailored_pitch(job: dict, profile: dict = None, search_keywords: li
     )
 
     links_lines = []
+    if cv_public_url:
+        links_lines.append(f"• CV / Resume: {cv_public_url}")
     if linkedin:
         links_lines.append(f"• LinkedIn: {linkedin}")
     if github:

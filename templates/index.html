@@ -572,16 +572,16 @@
           </button>
         </div>
 
-        <!-- CV PDF File Upload Section -->
+        <!-- CV PDF / DOCX File Upload Section -->
         <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-3">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <label class="block text-xs font-bold text-white flex items-center gap-2">
                 <i class="fa-solid fa-file-pdf text-rose-400 text-sm"></i>
-                Upload Your CV / Resume (PDF, TXT, or MD)
+                Upload Your CV / Resume (PDF, DOCX, DOC, TXT)
               </label>
               <p class="text-[11px] text-slate-400 mt-0.5">
-                Auto-extracts your skills, email, phone, GitHub, LinkedIn &amp; full resume text. Your PDF stays locally in your browser.
+                Auto-extracts skills &amp; contact info, AND attaches this document automatically when you send job application emails or download <code>.eml</code> drafts.
               </p>
             </div>
 
@@ -589,7 +589,7 @@
               <button type="button" @click="openLocalCvPdf()"
                       class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-indigo-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-slate-700 transition-all">
                 <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
-                View / Download PDF
+                View / Download CV
               </button>
               <button type="button" @click="deleteCvFile()"
                       class="px-2.5 py-1.5 bg-rose-950/40 hover:bg-rose-900/40 text-rose-300 rounded-xl text-xs font-medium border border-rose-800/40 transition-all"
@@ -602,23 +602,23 @@
           <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3">
             <label class="cursor-pointer px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold flex items-center gap-2 shadow-lg shadow-indigo-600/20 transition-all">
               <template x-if="!uploadingCv">
-                <span class="flex items-center gap-2"><i class="fa-solid fa-cloud-arrow-up"></i> Select CV PDF</span>
+                <span class="flex items-center gap-2"><i class="fa-solid fa-cloud-arrow-up"></i> Select CV (PDF / DOCX)</span>
               </template>
               <template x-if="uploadingCv">
-                <span class="flex items-center gap-2"><i class="fa-solid fa-circle-notch fa-spin"></i> Parsing PDF...</span>
+                <span class="flex items-center gap-2"><i class="fa-solid fa-circle-notch fa-spin"></i> Parsing CV...</span>
               </template>
-              <input type="file" accept=".pdf,.txt,.md" @change="handleCvFileUpload($event)" class="hidden" :disabled="uploadingCv">
+              <input type="file" accept=".pdf,.docx,.doc,.txt,.md" @change="handleCvFileUpload($event)" class="hidden" :disabled="uploadingCv">
             </label>
 
             <template x-if="profile.cv_file_name">
               <div class="flex items-center gap-2 text-xs text-slate-300 bg-slate-900 px-3 py-2 rounded-xl border border-slate-800">
                 <i class="fa-solid fa-file-circle-check text-emerald-400"></i>
                 <span class="font-mono text-white" x-text="profile.cv_file_name"></span>
-                <span class="text-[10px] text-emerald-400 bg-emerald-950/60 px-1.5 py-0.5 rounded-full font-bold">Saved Locally</span>
+                <span class="text-[10px] text-emerald-400 bg-emerald-950/60 px-1.5 py-0.5 rounded-full font-bold">Ready to Attach</span>
               </div>
             </template>
             <template x-if="!profile.cv_file_name">
-              <span class="text-xs text-slate-500">No CV attached yet. Upload PDF (up to 4.5 MB) to auto-fill your profile.</span>
+              <span class="text-xs text-slate-500">No CV attached yet. Upload PDF/DOCX (up to 4.2 MB) so it attaches to your applications.</span>
             </template>
           </div>
         </div>
@@ -657,10 +657,17 @@
             </div>
           </div>
 
-          <div>
-            <label class="block text-xs font-semibold text-slate-300 mb-1">Target Role Title</label>
-            <input type="text" x-model="profile.title" placeholder="e.g. Full Stack Software Engineer"
-                   class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Target Role Title</label>
+              <input type="text" x-model="profile.title" placeholder="e.g. Full Stack Software Engineer"
+                     class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Public CV Link (Optional — Google Drive / Dropbox)</label>
+              <input type="url" x-model="profile.cv_public_url" placeholder="https://drive.google.com/file/d/..."
+                     class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
           </div>
 
           <div>
@@ -678,7 +685,7 @@
 
           <div>
             <label class="block text-xs font-semibold text-slate-300 mb-1">Extracted / Full CV Text</label>
-            <textarea x-model="profile.custom_cv_text" rows="6"
+            <textarea x-model="profile.custom_cv_text" rows="5"
                       placeholder="Auto-filled when you upload a CV PDF, or paste your resume text here..."
                       class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"></textarea>
           </div>
@@ -690,6 +697,68 @@
             </button>
           </div>
         </form>
+
+        <!-- Direct Email Sending (SMTP — Optional, Stored ONLY in User's Browser) -->
+        <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                <i class="fa-solid fa-paper-plane text-sky-400"></i>
+                Direct Email Sending with CV Attached (Optional)
+              </h3>
+              <p class="text-[11px] text-slate-400 mt-0.5">
+                Configure your own Gmail App Password to send job applications <strong>with your CV PDF/DOCX attached</strong> directly in 1 click.
+                Stored <strong>only in your browser</strong> — never saved on the server.
+                (Without this, you can still download ready-to-send <code>.eml</code> drafts with your CV already attached!)
+              </p>
+            </div>
+            <span x-show="smtpConfig.user && smtpConfig.password" x-cloak
+                  class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 self-start shrink-0">
+              <i class="fa-solid fa-check mr-1"></i>SMTP Configured
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Your Sender Email (Gmail / Outlook)</label>
+              <input type="email" x-model="smtpConfig.user" placeholder="you@gmail.com"
+                     class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1 flex items-center justify-between">
+                <span>App Password</span>
+                <a href="https://myaccount.google.com/apppasswords" target="_blank" class="text-[10px] text-sky-400 hover:underline font-normal">
+                  Get Gmail App Password ↗
+                </a>
+              </label>
+              <input type="password" x-model="smtpConfig.password" placeholder="xxxx xxxx xxxx xxxx"
+                     class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">SMTP Host</label>
+              <input type="text" x-model="smtpConfig.host" placeholder="smtp.gmail.com"
+                     class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">SMTP Port</label>
+              <input type="number" x-model.number="smtpConfig.port" placeholder="465"
+                     class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" @click="testSmtpConnection()" :disabled="testingSmtp"
+                    class="px-4 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-slate-700">
+              <i :class="testingSmtp ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-plug-circle-check text-sky-400'"></i>
+              <span x-text="testingSmtp ? 'Testing...' : 'Test Connection'"></span>
+            </button>
+            <button type="button" @click="saveSmtpConfig()"
+                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5">
+              <i class="fa-solid fa-floppy-disk"></i>
+              Save Email Settings
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -744,6 +813,53 @@
         </div>
       </div>
 
+      <!-- CV Attachment & Recruiter Email Box -->
+      <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-paperclip text-emerald-400"></i>
+            CV Attachment &amp; Direct Email Apply
+          </div>
+          <!-- CV Status Pill / Inline Upload -->
+          <div class="flex items-center gap-2">
+            <template x-if="profile.cv_file_name">
+              <div class="flex items-center gap-2">
+                <label class="inline-flex items-center gap-1.5 text-xs text-emerald-300 bg-emerald-950/50 border border-emerald-700/40 px-2.5 py-1 rounded-lg cursor-pointer">
+                  <input type="checkbox" x-model="attachCvToEmail" class="rounded bg-slate-900 border-emerald-600 text-emerald-500">
+                  <i class="fa-solid fa-file-pdf text-rose-400"></i>
+                  <span class="font-mono text-[11px]" x-text="profile.cv_file_name"></span>
+                </label>
+                <button type="button" @click="downloadLocalCvFile()"
+                        class="px-2 py-1 text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700"
+                        title="Download your CV for uploading to LinkedIn / TopJobs">
+                  <i class="fa-solid fa-download"></i>
+                </button>
+              </div>
+            </template>
+            <template x-if="!profile.cv_file_name">
+              <label class="cursor-pointer px-2.5 py-1 bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/40 rounded-lg text-[11px] font-semibold flex items-center gap-1.5">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+                <span>Attach CV (PDF/DOCX)</span>
+                <input type="file" accept=".pdf,.docx,.doc,.txt,.md" @change="handleCvFileUpload($event)" class="hidden">
+              </label>
+            </template>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Recruiter / HR Email (auto-detected or paste from ad)</label>
+            <input type="email" x-model="recipientEmail" placeholder="e.g. careers@company.lk"
+                   class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Email Subject</label>
+            <input type="text" x-model="emailSubject" placeholder="Application: Role - Your Name"
+                   class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500">
+          </div>
+        </div>
+      </div>
+
       <!-- Tailored Pitch & Cover Letter -->
       <div class="space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -762,39 +878,53 @@
             </button>
           </div>
         </div>
-        <textarea x-model="activePitchText" rows="8"
+        <textarea x-model="activePitchText" rows="7"
                   class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white font-mono leading-relaxed focus:outline-none focus:border-indigo-500"></textarea>
       </div>
 
       <!-- Notes -->
       <div>
         <label class="text-xs font-semibold text-slate-300 mb-1 block">Optional Application Notes</label>
-        <input type="text" x-model="applicationNotes" placeholder="e.g. Applied via LinkedIn / TopJobs, attached CV"
+        <input type="text" x-model="applicationNotes" placeholder="e.g. Applied via LinkedIn / TopJobs / Email with CV"
                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
       </div>
 
       <!-- Actions -->
-      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-800">
-        <div class="flex items-center gap-2 w-full sm:w-auto">
+      <div class="flex flex-col gap-3 pt-3 border-t border-slate-800">
+        <!-- Row 1: Email With CV Actions -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" @click="sendEmailWithCv()" :disabled="sendingEmail"
+                  class="flex-1 sm:flex-none px-4 py-2.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-sky-600/20 transition-all">
+            <i :class="sendingEmail ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-paper-plane'"></i>
+            <span x-text="sendingEmail ? 'Sending with CV...' : (attachCvToEmail && profile.cv_file_name ? 'Send Email + Attach CV' : 'Send Email')"></span>
+          </button>
+
+          <button type="button" @click="downloadEmlWithCv()"
+                  class="flex-1 sm:flex-none px-3.5 py-2.5 bg-violet-600/90 hover:bg-violet-500 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-2 transition-all"
+                  title="Works with zero setup! Opens your Mail/Outlook app with To, Subject, Pitch, and CV PDF already attached.">
+            <i class="fa-solid fa-envelope-open-text"></i>
+            <span>Download Draft (.eml) + CV</span>
+          </button>
+
           <a :href="activeJob?.url" target="_blank"
              class="flex-1 sm:flex-none px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 transition-all">
             <i class="fa-solid fa-arrow-up-right-from-square"></i>
             Open Posting Link
           </a>
 
-          <a x-show="activeJob?.apply_email"
-             :href="'mailto:' + activeJob?.apply_email + '?subject=' + encodeURIComponent(activeJob?.pitch?.subject || 'Application') + '&body=' + encodeURIComponent(activePitchText)"
-             class="flex-1 sm:flex-none px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-2 transition-all">
-            <i class="fa-solid fa-envelope"></i>
-            Launch Email
-          </a>
+          <button type="button" @click="confirmAndRecordApplication()"
+                  class="flex-1 sm:flex-none sm:ml-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all">
+            <i class="fa-solid fa-check-double"></i>
+            Mark as Applied
+          </button>
         </div>
 
-        <button type="button" @click="confirmAndRecordApplication()"
-                class="w-full sm:w-auto px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all">
-          <i class="fa-solid fa-check-double"></i>
-          Verify &amp; Mark as Applied
-        </button>
+        <p x-show="!smtpConfig.user || !smtpConfig.password" class="text-[11px] text-slate-400">
+          <i class="fa-solid fa-circle-info text-sky-400 mr-1"></i>
+          Tip: To use 1-click <strong>Send Email + Attach CV</strong>, add your Gmail App Password in
+          <button type="button" @click="showReviewModal = false; activeTab = 'profile'" class="text-sky-400 underline hover:text-sky-300">Profile &amp; CV</button>.
+          Or use <strong>Download Draft (.eml) + CV</strong> right now with zero setup!
+        </p>
       </div>
     </div>
   </div>
@@ -938,6 +1068,7 @@
       PROFILE: 'jobhunter_profile_v2',
       SEARCH: 'jobhunter_search_v2',
       APPLIED: 'jobhunter_applied_v2',
+      SMTP: 'jobhunter_smtp_v2',
     };
 
     const DEFAULT_PROFILE = {
@@ -951,7 +1082,15 @@
       skills: [],
       experience_summary: '',
       custom_cv_text: '',
-      cv_file_name: ''
+      cv_file_name: '',
+      cv_public_url: ''
+    };
+
+    const DEFAULT_SMTP = {
+      host: 'smtp.gmail.com',
+      port: 465,
+      user: '',
+      password: ''
     };
 
     const DEFAULT_SEARCH = {
@@ -984,6 +1123,7 @@
         portalLinks: [],
         searchQuery: { ...DEFAULT_SEARCH, keywords: [...DEFAULT_SEARCH.keywords] },
         profile: { ...DEFAULT_PROFILE },
+        smtpConfig: { ...DEFAULT_SMTP },
         skillsText: '',
 
         // Modals
@@ -993,6 +1133,11 @@
         showManualModal: false,
         activeJob: null,
         activePitchText: '',
+        recipientEmail: '',
+        emailSubject: '',
+        attachCvToEmail: true,
+        sendingEmail: false,
+        testingSmtp: false,
         applicationNotes: '',
         selectedPitchApp: null,
         manualJob: { company: '', title: '', location: 'Colombo, Sri Lanka', source: 'LinkedIn', url: '', notes: '' },
@@ -1032,6 +1177,15 @@
               this.trackerRecords = Array.isArray(parsed) ? parsed : [];
             }
           } catch (e) { console.warn('Applied jobs load error:', e); }
+
+          try {
+            const sm = localStorage.getItem(LS_KEYS.SMTP);
+            if (sm) {
+              this.smtpConfig = { ...DEFAULT_SMTP, ...JSON.parse(sm) };
+            } else if (this.profile.email) {
+              this.smtpConfig.user = this.profile.email;
+            }
+          } catch (e) { console.warn('SMTP config load error:', e); }
         },
 
         saveSearchSettings() {
@@ -1221,8 +1375,173 @@
         openReviewModal(job) {
           this.activeJob = job;
           this.activePitchText = job.pitch?.cover_letter || '';
+          this.recipientEmail = job.apply_email || '';
+          this.emailSubject = job.pitch?.subject || `Application: ${job.title} - ${this.profile.name || ''}`.trim();
+          this.attachCvToEmail = Boolean(this.profile.cv_file_name);
           this.applicationNotes = `Found via ${job.source} (${job.location})`;
           this.showReviewModal = true;
+        },
+
+        saveSmtpConfig() {
+          try {
+            localStorage.setItem(LS_KEYS.SMTP, JSON.stringify(this.smtpConfig));
+            this.showToast('Email settings saved privately in your browser!', 'success');
+          } catch (e) {
+            this.showToast('Could not save email settings.', 'error');
+          }
+        },
+
+        async testSmtpConnection() {
+          if (!this.smtpConfig.user || !this.smtpConfig.password) {
+            this.showToast('Enter your sender email and App Password first.', 'error');
+            return;
+          }
+          this.testingSmtp = true;
+          try {
+            const fd = new FormData();
+            fd.append('smtp_host', this.smtpConfig.host || 'smtp.gmail.com');
+            fd.append('smtp_port', String(this.smtpConfig.port || 465));
+            fd.append('smtp_user', this.smtpConfig.user);
+            fd.append('smtp_password', this.smtpConfig.password);
+            const resp = await fetch('/api/email/test', { method: 'POST', body: fd });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.detail || 'Connection failed');
+            this.saveSmtpConfig();
+            this.showToast(data.message || 'SMTP connected!', 'success', 'fa-solid fa-plug-circle-check');
+          } catch (e) {
+            this.showToast(e.message, 'error', 'fa-solid fa-triangle-exclamation');
+          } finally {
+            this.testingSmtp = false;
+          }
+        },
+
+        async sendEmailWithCv() {
+          const to = (this.recipientEmail || '').trim();
+          if (!to || !to.includes('@')) {
+            this.showToast('Please enter the recruiter / HR email address in the "To" field.', 'error');
+            return;
+          }
+          if (!this.smtpConfig.user || !this.smtpConfig.password) {
+            this.showToast('Set up your Gmail App Password in Profile & CV (or use "Download Draft .eml + CV").', 'info');
+            return;
+          }
+
+          this.sendingEmail = true;
+          try {
+            const fd = new FormData();
+            fd.append('to_email', to);
+            fd.append('subject', this.emailSubject || `Application: ${this.activeJob?.title || 'Job'}`);
+            fd.append('body', this.activePitchText || '');
+            fd.append('sender_name', this.profile.name || '');
+            fd.append('smtp_host', this.smtpConfig.host || 'smtp.gmail.com');
+            fd.append('smtp_port', String(this.smtpConfig.port || 465));
+            fd.append('smtp_user', this.smtpConfig.user);
+            fd.append('smtp_password', this.smtpConfig.password);
+
+            let attachedName = '';
+            if (this.attachCvToEmail) {
+              const cvFile = await CvPdfStore.get();
+              if (cvFile) {
+                attachedName = this.profile.cv_file_name || cvFile.name || 'CV.pdf';
+                fd.append('cv_file', cvFile, attachedName);
+              }
+            }
+
+            const resp = await fetch('/api/email/send', { method: 'POST', body: fd });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.detail || 'Failed to send email');
+
+            this.applicationNotes = `Emailed ${to}` + (data.attached_cv ? ` with CV attached (${data.attached_cv})` : '');
+            this.confirmAndRecordApplication();
+            this.showToast(`Email sent to ${to}` + (data.attached_cv ? ` with ${data.attached_cv} attached!` : '!'), 'success', 'fa-solid fa-paper-plane');
+          } catch (e) {
+            this.showToast(e.message, 'error', 'fa-solid fa-triangle-exclamation');
+          } finally {
+            this.sendingEmail = false;
+          }
+        },
+
+        async downloadEmlWithCv() {
+          const to = (this.recipientEmail || '').trim();
+          const subject = this.emailSubject || `Application: ${this.activeJob?.title || 'Job'}`;
+          const body = this.activePitchText || '';
+          const from = this.profile.email ? (this.profile.name ? `${this.profile.name} <${this.profile.email}>` : this.profile.email) : '';
+          const boundary = '----=_JobHunterBoundary_' + Date.now();
+
+          let cvFile = null;
+          if (this.attachCvToEmail) {
+            try { cvFile = await CvPdfStore.get(); } catch (e) {}
+          }
+
+          let emlParts = [
+            'MIME-Version: 1.0',
+            'X-Unsent: 1',
+            from ? `From: ${from}` : '',
+            to ? `To: ${to}` : 'To: ',
+            `Subject: ${subject}`,
+            `Content-Type: multipart/mixed; boundary="${boundary}"`,
+            '',
+            `--${boundary}`,
+            'Content-Type: text/plain; charset="utf-8"',
+            'Content-Transfer-Encoding: 8bit',
+            '',
+            body,
+            ''
+          ].filter(line => line !== null);
+
+          if (cvFile) {
+            const filename = this.profile.cv_file_name || cvFile.name || 'CV.pdf';
+            const mime = cvFile.type || (filename.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
+            const arrBuf = await cvFile.arrayBuffer();
+            const bytes = new Uint8Array(arrBuf);
+            let binary = '';
+            const chunk = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunk) {
+              binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+            }
+            const b64 = btoa(binary).replace(/(.{76})/g, '$1\r\n');
+
+            emlParts.push(
+              `--${boundary}`,
+              `Content-Type: ${mime}; name="${filename}"`,
+              'Content-Transfer-Encoding: base64',
+              `Content-Disposition: attachment; filename="${filename}"`,
+              '',
+              b64,
+              ''
+            );
+          }
+
+          emlParts.push(`--${boundary}--`, '');
+          const emlContent = emlParts.join('\r\n');
+          const blob = new Blob([emlContent], { type: 'message/rfc822' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const safeCompany = (this.activeJob?.company || 'Application').replace(/[^a-z0-9]/gi, '_');
+          a.href = url;
+          a.download = `Apply_${safeCompany}.eml`;
+          a.click();
+          URL.revokeObjectURL(url);
+          this.showToast(cvFile ? `Downloaded .eml draft with ${this.profile.cv_file_name || 'CV'} attached!` : 'Downloaded .eml email draft!', 'success', 'fa-solid fa-envelope-open-text');
+        },
+
+        async downloadLocalCvFile() {
+          try {
+            const file = await CvPdfStore.get();
+            if (!file) {
+              this.showToast('No CV stored in browser yet. Please upload your CV first.', 'error');
+              return;
+            }
+            const url = URL.createObjectURL(file);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = this.profile.cv_file_name || file.name || 'CV.pdf';
+            a.click();
+            URL.revokeObjectURL(url);
+            this.showToast(`Downloaded ${a.download} for portal upload!`, 'success');
+          } catch (e) {
+            this.showToast('Could not download local CV file.', 'error');
+          }
         },
 
         formatNow() {
@@ -1488,8 +1807,10 @@
           localStorage.removeItem(LS_KEYS.PROFILE);
           localStorage.removeItem(LS_KEYS.SEARCH);
           localStorage.removeItem(LS_KEYS.APPLIED);
+          localStorage.removeItem(LS_KEYS.SMTP);
           try { await CvPdfStore.remove(); } catch (e) {}
           this.profile = { ...DEFAULT_PROFILE };
+          this.smtpConfig = { ...DEFAULT_SMTP };
           this.skillsText = '';
           this.searchQuery = { ...DEFAULT_SEARCH, keywords: [...DEFAULT_SEARCH.keywords] };
           this.trackerRecords = [];
