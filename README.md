@@ -24,21 +24,6 @@ A multi-user, serverless, zero-database job hunting & application assistant. Eve
 
 ---
 
-## 🚀 Deploy to Vercel
-
-### Option A: Deploy via Vercel CLI
-```bash
-cd D:\Projects\JOB
-npx vercel --prod
-```
-
-### Option B: Deploy via GitHub + Vercel Dashboard
-1. Push `D:\Projects\JOB` to a GitHub repository (`.gitignore` already ignores `venv/`, `data/`, and local files).
-2. Go to [vercel.com/new](https://vercel.com/new) and import your repository.
-3. Click **Deploy** — Vercel automatically detects `vercel.json`, `api/index.py`, and `requirements.txt`.
-
----
-
 ## 💻 Run Locally
 
 Double-click **`run.bat`** or run in PowerShell:
