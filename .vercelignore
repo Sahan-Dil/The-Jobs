@@ -1,0 +1,10 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+data/
+applied_jobs.md
+run.bat
+.git/
+.gitignore
+*.log

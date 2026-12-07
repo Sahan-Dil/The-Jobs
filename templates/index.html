@@ -1,0 +1,1514 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JobHunter & Auto-Applier — Sri Lanka & Global</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    [x-cloak] { display: none !important; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans" x-data="jobApp()" x-init="initApp()">
+
+  <!-- Toast Notifications -->
+  <div class="fixed top-5 right-5 z-50 flex flex-col space-y-2 pointer-events-none" x-cloak>
+    <template x-for="toast in toasts" :key="toast.id">
+      <div class="pointer-events-auto px-4 py-3 rounded-xl shadow-2xl text-xs sm:text-sm font-medium flex items-center space-x-2 border transition-all duration-300"
+           :class="toast.type === 'success' ? 'bg-emerald-600/95 border-emerald-500 text-white' : (toast.type === 'error' ? 'bg-rose-600/95 border-rose-500 text-white' : 'bg-indigo-600/95 border-indigo-500 text-white')">
+        <i :class="toast.icon"></i>
+        <span x-text="toast.message"></span>
+      </div>
+    </template>
+  </div>
+
+  <!-- Navbar -->
+  <header class="border-b border-slate-800 bg-slate-900/85 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <i class="fa-solid fa-briefcase text-white text-lg"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+            JobHunter
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              <i class="fa-solid fa-shield-halved mr-1"></i>Local Browser Storage
+            </span>
+          </h1>
+          <p class="text-[11px] text-slate-400">Sri Lanka & Global • Tailor Pitch • Verify • Track in Markdown</p>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <div class="flex items-center space-x-1 bg-slate-800/80 p-1 rounded-xl border border-slate-700/60">
+        <button @click="activeTab = 'search'"
+                :class="activeTab === 'search' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-300 hover:text-white'"
+                class="px-3 sm:px-4 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <span>Discover</span>
+          <span x-show="jobs.length > 0" class="bg-indigo-900/70 text-indigo-200 text-[10px] px-1.5 rounded-full font-bold" x-text="jobs.length"></span>
+        </button>
+        <button @click="activeTab = 'tracker'"
+                :class="activeTab === 'tracker' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-300 hover:text-white'"
+                class="px-3 sm:px-4 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5">
+          <i class="fa-solid fa-table-list"></i>
+          <span>Applied</span>
+          <span class="bg-slate-700 text-slate-200 text-[10px] px-1.5 rounded-full font-bold" x-text="trackerRecords.length"></span>
+        </button>
+        <button @click="activeTab = 'profile'"
+                :class="activeTab === 'profile' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-300 hover:text-white'"
+                class="px-3 sm:px-4 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5">
+          <i class="fa-solid fa-user-tie"></i>
+          <span>Profile & CV</span>
+          <span x-show="!profile.name" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse" title="Setup your profile"></span>
+        </button>
+      </div>
+
+      <!-- Profile Quick Pill -->
+      <button @click="activeTab = 'profile'" class="flex items-center space-x-2.5 text-xs text-slate-300 hover:text-white transition-colors">
+        <div class="text-right hidden md:block">
+          <div class="font-semibold text-white" x-text="profile.name || 'Guest User'"></div>
+          <div class="text-[11px] text-slate-400" x-text="profile.email || 'Click to add CV / Profile'"></div>
+        </div>
+        <div class="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-indigo-400 font-bold text-xs"
+             x-text="getInitials()">
+        </div>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+
+    <!-- New User Onboarding Notice -->
+    <div x-show="!profile.name && !dismissedBanner" x-cloak
+         class="bg-indigo-950/50 border border-indigo-700/50 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div class="flex items-start gap-3">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600/30 border border-indigo-500/40 flex items-center justify-center text-indigo-300 shrink-0">
+          <i class="fa-solid fa-sparkles"></i>
+        </div>
+        <div>
+          <h3 class="text-xs sm:text-sm font-bold text-white">Welcome! Personalize your job matches in 10 seconds</h3>
+          <p class="text-xs text-indigo-200/80 mt-0.5">
+            Upload your CV PDF or fill your profile to get tailored cover letters & skill match scores.
+            <strong>100% private:</strong> all your profile, CV, and applied jobs stay inside your browser's local storage.
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button @click="activeTab = 'profile'" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold">
+          <i class="fa-solid fa-file-pdf mr-1"></i> Add CV / Profile
+        </button>
+        <button @click="dismissedBanner = true" class="p-2 text-slate-400 hover:text-white text-xs">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- ================= TAB 1: SEARCH & APPLY ================= -->
+    <div x-show="activeTab === 'search'" x-cloak class="space-y-5">
+
+      <!-- Search & Filters Control Panel -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
+          <div>
+            <h2 class="text-base font-semibold text-white flex items-center gap-2">
+              <i class="fa-solid fa-sliders text-indigo-400"></i>
+              Job Discovery Controls
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Searches LinkedIn, TopJobs.lk, ikman.lk (Sri Lanka) + Remotive, RemoteOK, Himalayas, Jobicy &amp; more. Already-applied jobs are hidden automatically.
+            </p>
+          </div>
+
+          <!-- Direct Portal Shortcuts -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <template x-for="pl in portalLinks" :key="pl.name">
+              <a :href="pl.url" target="_blank"
+                 class="px-2.5 py-1.5 text-[11px] font-medium rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-all flex items-center gap-1.5">
+                <i :class="pl.icon" class="text-indigo-400"></i>
+                <span x-text="pl.name"></span>
+                <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-slate-400"></i>
+              </a>
+            </template>
+          </div>
+        </div>
+
+        <!-- Keyword Tag Builder -->
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+              <i class="fa-solid fa-tags text-indigo-400"></i>
+              Keywords / Job Roles
+              <span class="text-[11px] font-normal text-slate-400">(type a keyword &amp; press Enter or click Add)</span>
+            </label>
+            <button x-show="searchQuery.keywords.length > 0" type="button" @click="clearKeywords()"
+                    class="text-[11px] text-slate-400 hover:text-rose-400 transition-colors">
+              Clear all keywords
+            </button>
+          </div>
+
+          <!-- Active Keyword Chips + Add Input -->
+          <div class="bg-slate-950 border border-slate-700/80 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 rounded-xl p-2 flex flex-wrap items-center gap-1.5">
+            <template x-for="(kw, i) in searchQuery.keywords" :key="kw + i">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600/25 border border-indigo-500/40 text-indigo-200 text-xs font-medium">
+                <span x-text="kw"></span>
+                <button type="button" @click="removeKeyword(i)" class="text-indigo-300 hover:text-rose-300 focus:outline-none">
+                  <i class="fa-solid fa-xmark text-[10px]"></i>
+                </button>
+              </span>
+            </template>
+
+            <div class="flex-1 min-w-[200px] flex items-center gap-1.5">
+              <input type="text" x-model="keywordInput"
+                     @keydown.enter.prevent="addKeywordFromInput()"
+                     @keydown.,.prevent="addKeywordFromInput()"
+                     placeholder="Add keyword e.g. React, Node.js, QA, Intern..."
+                     class="w-full bg-transparent px-2 py-1 text-xs text-white placeholder-slate-500 focus:outline-none">
+              <button type="button" @click="addKeywordFromInput()"
+                      class="px-2.5 py-1 bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white rounded-lg text-[11px] font-semibold shrink-0 transition-colors">
+                + Add
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Add Preset Chips -->
+          <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span class="text-[10px] text-slate-500 uppercase tracking-wider font-semibold mr-1">Quick add:</span>
+            <template x-for="preset in keywordPresets" :key="preset">
+              <button type="button" @click="toggleKeyword(preset)"
+                      :class="hasKeyword(preset) ? 'bg-indigo-600/30 text-indigo-200 border-indigo-500/50' : 'bg-slate-950/70 text-slate-400 border-slate-800 hover:border-slate-600 hover:text-slate-200'"
+                      class="px-2 py-0.5 rounded-md text-[11px] border transition-all">
+                <span x-text="hasKeyword(preset) ? '✓ ' + preset : '+ ' + preset"></span>
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <!-- Location, Date, Max Count, Submit Row -->
+        <form @submit.prevent="runJobSearch()" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end pt-1">
+          <!-- Location -->
+          <div class="lg:col-span-5 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label class="block text-xs font-semibold text-slate-300">Location</label>
+              <div class="flex items-center gap-1">
+                <button type="button" @click="setLocation('Sri Lanka')"
+                        :class="searchQuery.location.toLowerCase() === 'sri lanka' ? 'bg-emerald-600/30 text-emerald-300 border-emerald-500/50' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'"
+                        class="px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-all">
+                  🇱🇰 Sri Lanka
+                </button>
+                <button type="button" @click="setLocation('Colombo')"
+                        :class="searchQuery.location.toLowerCase() === 'colombo' ? 'bg-emerald-600/30 text-emerald-300 border-emerald-500/50' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'"
+                        class="px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-all">
+                  Colombo
+                </button>
+                <button type="button" @click="setLocation('Kandy')"
+                        :class="searchQuery.location.toLowerCase() === 'kandy' ? 'bg-emerald-600/30 text-emerald-300 border-emerald-500/50' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'"
+                        class="px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-all">
+                  Kandy
+                </button>
+                <button type="button" @click="setLocation('Remote')"
+                        :class="searchQuery.location.toLowerCase() === 'remote' ? 'bg-indigo-600/30 text-indigo-300 border-indigo-500/50' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'"
+                        class="px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-all">
+                  🌍 Remote
+                </button>
+              </div>
+            </div>
+            <div class="relative">
+              <i class="fa-solid fa-location-dot absolute left-3 top-2.5 text-slate-500 text-xs"></i>
+              <input type="text" x-model="searchQuery.location" @input="saveSearchSettings(); updatePortalLinks()"
+                     placeholder="e.g. Sri Lanka, Colombo, Remote, Dubai, Singapore..."
+                     class="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-8 pr-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
+            </div>
+          </div>
+
+          <!-- Date Posted -->
+          <div class="lg:col-span-3">
+            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Date Posted</label>
+            <select x-model="searchQuery.date_filter" @change="saveSearchSettings(); updatePortalLinks()"
+                    class="w-full bg-slate-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+              <option value="past_24h">Past 24 Hours</option>
+              <option value="past_3d">Past 3 Days</option>
+              <option value="past_week">Last Week (7 Days)</option>
+              <option value="past_month">Past Month (30 Days)</option>
+            </select>
+          </div>
+
+          <!-- Max Count -->
+          <div class="lg:col-span-2">
+            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Max Count</label>
+            <input type="number" min="5" max="100" x-model.number="searchQuery.max_count" @change="saveSearchSettings()"
+                   class="w-full bg-slate-950 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-center text-white focus:outline-none focus:border-indigo-500">
+          </div>
+
+          <!-- Search Button -->
+          <div class="lg:col-span-2">
+            <button type="submit" :disabled="loadingSearch"
+                    class="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/25">
+              <template x-if="!loadingSearch">
+                <span class="flex items-center gap-2"><i class="fa-solid fa-bolt"></i> Find Jobs</span>
+              </template>
+              <template x-if="loadingSearch">
+                <span class="flex items-center gap-2"><i class="fa-solid fa-circle-notch fa-spin"></i> Searching...</span>
+              </template>
+            </button>
+          </div>
+        </form>
+
+        <!-- Extra Option: Include Worldwide Remote when Sri Lanka selected -->
+        <div x-show="isSriLankaSelected()" class="flex items-center justify-between pt-1 border-t border-slate-800/60">
+          <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-slate-300 select-none">
+            <input type="checkbox" x-model="searchQuery.include_remote" @change="saveSearchSettings()"
+                   class="rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-indigo-500">
+            <span>Also include <strong>Worldwide / APAC Remote</strong> roles open to Sri Lanka (Sri Lanka local jobs always appear first)</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Search Stats & Source Filter Pills -->
+      <div x-show="searchStats" class="bg-slate-900/70 px-4 py-3 rounded-2xl border border-slate-800 space-y-2.5" x-cloak>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="text-white font-medium">
+              <i class="fa-solid fa-list-check text-indigo-400 mr-1"></i>
+              Showing <strong class="text-indigo-400" x-text="filteredJobs().length"></strong>
+              <span x-show="activeSourceFilter !== 'ALL'" x-text="'of ' + jobs.length"></span>
+              fresh opportunities
+            </span>
+            <span class="text-emerald-400" x-show="searchStats?.skipped_already_applied > 0">
+              <i class="fa-solid fa-shield-check mr-1"></i>
+              <strong x-text="searchStats.skipped_already_applied"></strong> already applied hidden
+            </span>
+          </div>
+          <div class="text-slate-400">
+            Location: <span class="text-slate-200 font-semibold" x-text="searchQuery.location || 'Remote'"></span> •
+            Window: <span class="text-slate-200 font-semibold" x-text="searchQuery.date_filter.replace('_', ' ')"></span>
+          </div>
+        </div>
+
+        <!-- Source Filter Pills -->
+        <div x-show="Object.keys(searchStats?.source_counts || {}).length > 0" class="flex flex-wrap items-center gap-1.5">
+          <button @click="activeSourceFilter = 'ALL'"
+                  :class="activeSourceFilter === 'ALL' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all">
+            All Sources (<span x-text="jobs.length"></span>)
+          </button>
+          <template x-for="(cnt, src) in (searchStats?.source_counts || {})" :key="src">
+            <button @click="activeSourceFilter = src"
+                    :class="activeSourceFilter === src ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-all">
+              <span x-text="src"></span>
+              <span class="ml-1 opacity-75" x-text="'(' + cnt + ')'"></span>
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <!-- Job List Results -->
+      <div class="space-y-3">
+        <!-- Empty State -->
+        <div x-show="!loadingSearch && filteredJobs().length === 0" class="text-center py-14 bg-slate-900/40 rounded-2xl border border-dashed border-slate-800 p-8">
+          <div class="w-16 h-16 rounded-full bg-slate-800/80 mx-auto flex items-center justify-center text-slate-500 text-2xl mb-3">
+            <i class="fa-solid fa-radar"></i>
+          </div>
+          <h3 class="text-sm font-semibold text-slate-200" x-text="searchStats ? 'No matching jobs found for these filters' : 'Ready to scan for jobs'"></h3>
+          <p class="text-xs text-slate-400 max-w-md mx-auto mt-1"
+             x-text="searchStats ? 'Try adding broader keywords, switching Date Posted to Past Month, or enabling Worldwide Remote roles.' : 'Add your keywords and location (e.g. Sri Lanka or Remote) above, then click Find Jobs.'"></p>
+          <button @click="runJobSearch()" class="mt-4 px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold">
+            <i class="fa-solid fa-bolt mr-1"></i> Search Now
+          </button>
+        </div>
+
+        <!-- Skeleton Loader -->
+        <div x-show="loadingSearch" class="space-y-3">
+          <template x-for="i in [1, 2, 3, 4]" :key="i">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 animate-pulse flex items-center justify-between">
+              <div class="space-y-2 flex-1">
+                <div class="h-4 bg-slate-800 rounded w-1/3"></div>
+                <div class="h-3 bg-slate-800/60 rounded w-1/4"></div>
+              </div>
+              <div class="h-8 bg-slate-800 rounded w-28"></div>
+            </div>
+          </template>
+        </div>
+
+        <!-- Job Cards -->
+        <template x-for="(job, idx) in filteredJobs()" :key="job.id || idx">
+          <div class="bg-slate-900 hover:bg-slate-900/90 border border-slate-800 hover:border-slate-700/80 rounded-2xl p-4 transition-all duration-200 shadow-md">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <!-- Left: Title, Company, Source, Match Details -->
+              <div class="space-y-1.5 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full"
+                        :class="job.match_score >= 80 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30'">
+                    <i class="fa-solid fa-bullseye text-[10px] mr-1"></i>
+                    <span x-text="job.match_score + '% Match'"></span>
+                  </span>
+                  <span x-show="job.is_local_match && searchStats?.is_sri_lanka"
+                        class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                    🇱🇰 Sri Lanka
+                  </span>
+                  <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700" x-text="job.source"></span>
+                  <span class="text-[11px] text-slate-400 flex items-center gap-1">
+                    <i class="fa-regular fa-clock text-[10px]"></i>
+                    <span x-text="job.posted_date"></span>
+                  </span>
+                  <span class="text-[11px] text-slate-400 flex items-center gap-1">
+                    <i class="fa-solid fa-location-dot text-[10px]"></i>
+                    <span x-text="job.location"></span>
+                  </span>
+                  <span x-show="job.salary" class="text-[11px] font-semibold text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-900/40" x-text="job.salary"></span>
+                  <span x-show="job.apply_email" class="text-[10px] font-semibold text-sky-300 bg-sky-950/50 px-2 py-0.5 rounded-full border border-sky-800/50">
+                    <i class="fa-solid fa-envelope mr-1"></i>Direct Email
+                  </span>
+                </div>
+
+                <h3 class="text-base font-bold text-white">
+                  <a :href="job.url" target="_blank" class="hover:text-indigo-400 transition-colors" x-text="job.title"></a>
+                  <span class="text-slate-400 text-xs font-normal mx-1">at</span>
+                  <span class="text-indigo-300 text-sm font-semibold" x-text="job.company"></span>
+                </h3>
+
+                <p class="text-xs text-slate-400 line-clamp-2" x-text="job.description"></p>
+
+                <!-- Matched Skills Tags -->
+                <div x-show="(job.matched_skills || []).length > 0" class="flex flex-wrap items-center gap-1.5 pt-1">
+                  <template x-for="skill in (job.matched_skills || [])" :key="skill">
+                    <span class="text-[10px] bg-slate-800/80 text-slate-300 px-2 py-0.5 rounded-md border border-slate-700/50" x-text="skill"></span>
+                  </template>
+                </div>
+              </div>
+
+              <!-- Right: Actions -->
+              <div class="flex items-center gap-2 self-end md:self-center shrink-0">
+                <a :href="job.url" target="_blank"
+                   class="p-2 text-slate-400 hover:text-white bg-slate-800/60 hover:bg-slate-800 rounded-xl transition-all text-xs"
+                   title="Open original job posting">
+                  <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                </a>
+
+                <button @click="dismissJob(job.id)"
+                        class="px-2.5 py-2 text-slate-400 hover:text-rose-400 bg-slate-800/40 hover:bg-rose-950/40 rounded-xl transition-all text-xs"
+                        title="Dismiss from list">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+
+                <button @click="openReviewModal(job)"
+                        class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold flex items-center gap-2 shadow-lg shadow-indigo-600/20 transition-all">
+                  <i class="fa-solid fa-file-signature"></i>
+                  Review &amp; Apply
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- ================= TAB 2: APPLIED TRACKER ================= -->
+    <div x-show="activeTab === 'tracker'" x-cloak class="space-y-5">
+
+      <!-- Top Metrics -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-lg">
+          <div class="text-xs text-slate-400 font-medium">Total Applied</div>
+          <div class="text-2xl font-bold text-white mt-1" x-text="trackerRecords.length"></div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-lg">
+          <div class="text-xs text-amber-400 font-medium">Pending / Applied</div>
+          <div class="text-2xl font-bold text-amber-300 mt-1" x-text="countStatus('Applied')"></div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-lg">
+          <div class="text-xs text-indigo-400 font-medium">Interviewing</div>
+          <div class="text-2xl font-bold text-indigo-300 mt-1" x-text="countStatus('Interview')"></div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl shadow-lg">
+          <div class="text-xs text-emerald-400 font-medium">Offers</div>
+          <div class="text-2xl font-bold text-emerald-300 mt-1" x-text="countStatus('Offer')"></div>
+        </div>
+      </div>
+
+      <!-- Action bar -->
+      <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 bg-slate-900 p-4 rounded-2xl border border-slate-800">
+        <div>
+          <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+            <i class="fa-brands fa-markdown text-indigo-400"></i>
+            Your Private Application Tracker (Browser LocalStorage → Markdown)
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Zero database. Saved privately in your browser and exportable anytime as <code>applied_jobs.md</code> or JSON backup.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button @click="showManualModal = true"
+                  class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5">
+            <i class="fa-solid fa-plus"></i> Log Manual Job
+          </button>
+          <button @click="showMarkdownModal = true"
+                  class="px-3 py-1.5 text-xs font-medium rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5">
+            <i class="fa-solid fa-code"></i> View Markdown
+          </button>
+          <button @click="downloadMarkdown()"
+                  class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1.5">
+            <i class="fa-solid fa-download"></i> Download .md
+          </button>
+          <button @click="exportBackupJson()"
+                  class="px-3 py-1.5 text-xs font-medium rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 flex items-center gap-1.5"
+                  title="Backup profile & applied jobs">
+            <i class="fa-solid fa-file-export"></i> Backup JSON
+          </button>
+          <label class="cursor-pointer px-3 py-1.5 text-xs font-medium rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 flex items-center gap-1.5"
+                 title="Restore backup JSON">
+            <i class="fa-solid fa-file-import"></i> Restore
+            <input type="file" accept=".json" @change="importBackupJson($event)" class="hidden">
+          </label>
+        </div>
+      </div>
+
+      <!-- Tracker Filter -->
+      <div class="flex items-center gap-3">
+        <div class="relative flex-1 max-w-md">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-500 text-xs"></i>
+          <input type="text" x-model="trackerSearch" placeholder="Filter applied jobs by company, role, status..."
+                 class="w-full bg-slate-900 border border-slate-800 rounded-xl pl-8 pr-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+        </div>
+      </div>
+
+      <!-- Tracker Table -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-950/80 text-slate-400 uppercase tracking-wider text-[10px] border-b border-slate-800">
+              <tr>
+                <th class="px-4 py-3">Date Applied</th>
+                <th class="px-4 py-3">Company</th>
+                <th class="px-4 py-3">Role</th>
+                <th class="px-4 py-3">Location</th>
+                <th class="px-4 py-3">Source</th>
+                <th class="px-4 py-3">Status</th>
+                <th class="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800">
+              <template x-for="app in filteredTrackerRecords()" :key="app.id">
+                <tr class="hover:bg-slate-800/40 transition-colors">
+                  <td class="px-4 py-3 text-slate-300 font-mono whitespace-nowrap" x-text="app.date_applied"></td>
+                  <td class="px-4 py-3 font-semibold text-white whitespace-nowrap" x-text="app.company"></td>
+                  <td class="px-4 py-3 text-indigo-300" x-text="app.title"></td>
+                  <td class="px-4 py-3 text-slate-400 whitespace-nowrap" x-text="app.location || '-'"></td>
+                  <td class="px-4 py-3 text-slate-400 whitespace-nowrap" x-text="app.source"></td>
+                  <td class="px-4 py-3 whitespace-nowrap">
+                    <select @change="updateStatus(app.id, $event.target.value)"
+                            :value="app.status"
+                            class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-medium text-slate-200 focus:outline-none focus:border-indigo-500">
+                      <option value="Applied">Applied</option>
+                      <option value="Screening">Screening</option>
+                      <option value="Interview">Interview</option>
+                      <option value="Offer">Offer</option>
+                      <option value="Rejected">Rejected</option>
+                    </select>
+                  </td>
+                  <td class="px-4 py-3 text-right whitespace-nowrap space-x-2.5">
+                    <a x-show="app.url" :href="app.url" target="_blank" class="text-slate-400 hover:text-white" title="Open Job Link">
+                      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                    </a>
+                    <button @click="viewAppDetails(app)" class="text-indigo-400 hover:text-indigo-300 font-medium" title="View tailored pitch used">
+                      <i class="fa-solid fa-file-lines"></i> Pitch
+                    </button>
+                    <button @click="deleteTracked(app.id)" class="text-slate-500 hover:text-rose-400" title="Delete record">
+                      <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                  </td>
+                </tr>
+              </template>
+              <tr x-show="filteredTrackerRecords().length === 0">
+                <td colspan="7" class="px-4 py-12 text-center text-slate-500">
+                  <i class="fa-regular fa-folder-open text-2xl mb-2 block"></i>
+                  No applications recorded yet. Search and apply from the "Discover" tab, or click "Log Manual Job".
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= TAB 3: PROFILE & CV ================= -->
+    <div x-show="activeTab === 'profile'" x-cloak class="space-y-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl max-w-4xl mx-auto space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-id-card text-indigo-400"></i>
+              Your Profile &amp; CV (Private to Your Browser)
+            </h2>
+            <p class="text-xs text-slate-400 mt-1">Stored locally in your browser's <code>localStorage</code> &amp; IndexedDB — never saved on a shared server database.</p>
+          </div>
+          <button type="button" @click="clearAllLocalData()"
+                  class="px-3 py-1.5 text-[11px] font-medium text-rose-300 bg-rose-950/30 hover:bg-rose-900/40 border border-rose-800/40 rounded-xl self-start">
+            <i class="fa-solid fa-trash mr-1"></i> Reset My Browser Data
+          </button>
+        </div>
+
+        <!-- CV PDF File Upload Section -->
+        <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <label class="block text-xs font-bold text-white flex items-center gap-2">
+                <i class="fa-solid fa-file-pdf text-rose-400 text-sm"></i>
+                Upload Your CV / Resume (PDF, TXT, or MD)
+              </label>
+              <p class="text-[11px] text-slate-400 mt-0.5">
+                Auto-extracts your skills, email, phone, GitHub, LinkedIn &amp; full resume text. Your PDF stays locally in your browser.
+              </p>
+            </div>
+
+            <div x-show="profile.cv_file_name" class="flex items-center gap-2" x-cloak>
+              <button type="button" @click="openLocalCvPdf()"
+                      class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-indigo-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-slate-700 transition-all">
+                <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                View / Download PDF
+              </button>
+              <button type="button" @click="deleteCvFile()"
+                      class="px-2.5 py-1.5 bg-rose-950/40 hover:bg-rose-900/40 text-rose-300 rounded-xl text-xs font-medium border border-rose-800/40 transition-all"
+                      title="Remove file">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+            <label class="cursor-pointer px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold flex items-center gap-2 shadow-lg shadow-indigo-600/20 transition-all">
+              <template x-if="!uploadingCv">
+                <span class="flex items-center gap-2"><i class="fa-solid fa-cloud-arrow-up"></i> Select CV PDF</span>
+              </template>
+              <template x-if="uploadingCv">
+                <span class="flex items-center gap-2"><i class="fa-solid fa-circle-notch fa-spin"></i> Parsing PDF...</span>
+              </template>
+              <input type="file" accept=".pdf,.txt,.md" @change="handleCvFileUpload($event)" class="hidden" :disabled="uploadingCv">
+            </label>
+
+            <template x-if="profile.cv_file_name">
+              <div class="flex items-center gap-2 text-xs text-slate-300 bg-slate-900 px-3 py-2 rounded-xl border border-slate-800">
+                <i class="fa-solid fa-file-circle-check text-emerald-400"></i>
+                <span class="font-mono text-white" x-text="profile.cv_file_name"></span>
+                <span class="text-[10px] text-emerald-400 bg-emerald-950/60 px-1.5 py-0.5 rounded-full font-bold">Saved Locally</span>
+              </div>
+            </template>
+            <template x-if="!profile.cv_file_name">
+              <span class="text-xs text-slate-500">No CV attached yet. Upload PDF (up to 4.5 MB) to auto-fill your profile.</span>
+            </template>
+          </div>
+        </div>
+
+        <form @submit.prevent="saveProfile()" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
+              <input type="text" x-model="profile.name" placeholder="e.g. Sahan Dilshan"
+                     class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Email Address</label>
+              <input type="email" x-model="profile.email" placeholder="you@example.com"
+                     class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">GitHub / Portfolio URL</label>
+              <input type="text" x-model="profile.github" placeholder="https://github.com/username"
+                     class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">LinkedIn Profile URL</label>
+              <input type="text" x-model="profile.linkedin" placeholder="https://www.linkedin.com/in/username/"
+                     class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Phone Number</label>
+              <input type="text" x-model="profile.phone" placeholder="+94 77 123 4567"
+                     class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Preferred Location</label>
+              <input type="text" x-model="profile.location" placeholder="Sri Lanka / Remote"
+                     class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Target Role Title</label>
+            <input type="text" x-model="profile.title" placeholder="e.g. Full Stack Software Engineer"
+                   class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Skills (comma separated)</label>
+            <input type="text" x-model="skillsText" placeholder="Node.js, TypeScript, React, Python, AWS, SQL..."
+                   class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Short Professional Summary (used in Cover Letters)</label>
+            <textarea x-model="profile.experience_summary" rows="3"
+                      placeholder="Brief 2-3 sentence pitch of your experience and strengths..."
+                      class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-indigo-500"></textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Extracted / Full CV Text</label>
+            <textarea x-model="profile.custom_cv_text" rows="6"
+                      placeholder="Auto-filled when you upload a CV PDF, or paste your resume text here..."
+                      class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"></textarea>
+          </div>
+
+          <div class="flex justify-end pt-2">
+            <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold flex items-center gap-2 shadow-lg shadow-indigo-600/20">
+              <i class="fa-solid fa-floppy-disk"></i>
+              Save Profile to Browser
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ================= VERIFICATION & APPLY MODAL ================= -->
+  <div x-show="showReviewModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div @click.away="showReviewModal = false" class="bg-slate-900 border border-slate-700/80 rounded-2xl max-w-3xl w-full p-6 shadow-2xl space-y-5 my-8">
+
+      <!-- Modal Header -->
+      <div class="flex items-start justify-between border-b border-slate-800 pb-4">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-400 border border-indigo-500/30" x-text="(activeJob?.match_score || 0) + '% Fit'"></span>
+            <span class="text-xs text-slate-400" x-text="'Source: ' + (activeJob?.source || 'Web')"></span>
+            <span class="text-xs text-slate-400" x-text="'• ' + (activeJob?.posted_date || '')"></span>
+          </div>
+          <h2 class="text-lg font-bold text-white" x-text="activeJob?.title"></h2>
+          <p class="text-sm font-semibold text-indigo-300" x-text="(activeJob?.company || '') + ' • ' + (activeJob?.location || '')"></p>
+        </div>
+        <button @click="showReviewModal = false" class="text-slate-400 hover:text-white p-2">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <!-- Verification Step Notice -->
+      <div class="bg-indigo-950/40 border border-indigo-800/40 rounded-xl p-3 text-xs text-indigo-300 flex items-center gap-2">
+        <i class="fa-solid fa-circle-check text-indigo-400 text-sm shrink-0"></i>
+        <span><strong>Pre-Apply Verification:</strong> Review your tailored pitch, copy details or open the application link/email, then click <strong>Verify &amp; Mark as Applied</strong> to save it in your tracker and prevent duplicates.</span>
+      </div>
+
+      <!-- Applicant Pre-filled Quick Copy Bar -->
+      <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+        <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Click any field to copy</div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <button type="button" @click="copyText(profile.name, 'Name')" class="bg-slate-900 hover:bg-slate-800 p-2 rounded-lg border border-slate-800 text-left">
+            <div class="text-[10px] text-slate-400">Name</div>
+            <div class="text-white truncate font-medium" x-text="profile.name || '(Not set)'"></div>
+          </button>
+          <button type="button" @click="copyText(profile.email, 'Email')" class="bg-slate-900 hover:bg-slate-800 p-2 rounded-lg border border-slate-800 text-left">
+            <div class="text-[10px] text-slate-400">Email</div>
+            <div class="text-white truncate font-medium" x-text="profile.email || '(Not set)'"></div>
+          </button>
+          <button type="button" @click="copyText(profile.github, 'GitHub')" class="bg-slate-900 hover:bg-slate-800 p-2 rounded-lg border border-slate-800 text-left">
+            <div class="text-[10px] text-slate-400">GitHub</div>
+            <div class="text-white truncate font-medium" x-text="profile.github || '(Not set)'"></div>
+          </button>
+          <button type="button" @click="copyText(profile.linkedin, 'LinkedIn')" class="bg-slate-900 hover:bg-slate-800 p-2 rounded-lg border border-slate-800 text-left">
+            <div class="text-[10px] text-slate-400">LinkedIn</div>
+            <div class="text-white truncate font-medium" x-text="profile.linkedin || '(Not set)'"></div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tailored Pitch & Cover Letter -->
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label class="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+            <i class="fa-solid fa-pen-nib text-indigo-400"></i>
+            Tailored Cover Letter / Application Email Pitch
+          </label>
+          <div class="flex items-center gap-2">
+            <button type="button" @click="copyText(activeJob?.pitch?.linkedin_note, 'LinkedIn DM')"
+                    class="text-[11px] text-slate-300 hover:text-white bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
+              <i class="fa-brands fa-linkedin text-blue-400 mr-1"></i> Copy LinkedIn DM
+            </button>
+            <button type="button" @click="copyText(activePitchText, 'Cover Letter')"
+                    class="text-[11px] text-indigo-200 hover:text-white bg-indigo-950/60 px-2.5 py-1 rounded-lg border border-indigo-700/60 font-semibold">
+              <i class="fa-regular fa-copy mr-1"></i> Copy Pitch
+            </button>
+          </div>
+        </div>
+        <textarea x-model="activePitchText" rows="8"
+                  class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white font-mono leading-relaxed focus:outline-none focus:border-indigo-500"></textarea>
+      </div>
+
+      <!-- Notes -->
+      <div>
+        <label class="text-xs font-semibold text-slate-300 mb-1 block">Optional Application Notes</label>
+        <input type="text" x-model="applicationNotes" placeholder="e.g. Applied via LinkedIn / TopJobs, attached CV"
+               class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+      </div>
+
+      <!-- Actions -->
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-800">
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <a :href="activeJob?.url" target="_blank"
+             class="flex-1 sm:flex-none px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 transition-all">
+            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            Open Posting Link
+          </a>
+
+          <a x-show="activeJob?.apply_email"
+             :href="'mailto:' + activeJob?.apply_email + '?subject=' + encodeURIComponent(activeJob?.pitch?.subject || 'Application') + '&body=' + encodeURIComponent(activePitchText)"
+             class="flex-1 sm:flex-none px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-2 transition-all">
+            <i class="fa-solid fa-envelope"></i>
+            Launch Email
+          </a>
+        </div>
+
+        <button type="button" @click="confirmAndRecordApplication()"
+                class="w-full sm:w-auto px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all">
+          <i class="fa-solid fa-check-double"></i>
+          Verify &amp; Mark as Applied
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MANUAL LOG JOB MODAL ================= -->
+  <div x-show="showManualModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div @click.away="showManualModal = false" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-sm font-bold text-white"><i class="fa-solid fa-plus text-emerald-400 mr-1.5"></i>Log External Application</h3>
+        <button @click="showManualModal = false" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form @submit.prevent="saveManualJob()" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Company *</label>
+          <input type="text" required x-model="manualJob.company" placeholder="e.g. WSO2, Sysco LABS, Pearson"
+                 class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Job Title *</label>
+          <input type="text" required x-model="manualJob.title" placeholder="e.g. Software Engineer"
+                 class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Location</label>
+            <input type="text" x-model="manualJob.location" placeholder="Colombo, Sri Lanka"
+                   class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Source</label>
+            <input type="text" x-model="manualJob.source" placeholder="LinkedIn / Rooster / Email"
+                   class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Job URL (optional)</label>
+          <input type="url" x-model="manualJob.url" placeholder="https://..."
+                 class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Notes</label>
+          <input type="text" x-model="manualJob.notes" placeholder="Sent via email / referral..."
+                 class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" @click="showManualModal = false" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl text-xs">Save Application</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= VIEW PITCH MODAL ================= -->
+  <div x-show="showPitchModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div @click.away="showPitchModal = false" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <h3 class="text-sm font-bold text-white" x-text="(selectedPitchApp?.company || '') + ' - ' + (selectedPitchApp?.title || '')"></h3>
+          <p class="text-xs text-slate-400" x-text="'Applied: ' + (selectedPitchApp?.date_applied || '')"></p>
+        </div>
+        <button @click="showPitchModal = false" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 max-h-96 overflow-y-auto">
+        <pre class="text-xs text-slate-200 whitespace-pre-wrap font-mono" x-text="selectedPitchApp?.cover_letter || 'No pitch saved.'"></pre>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button @click="copyText(selectedPitchApp?.cover_letter, 'Pitch')" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl">
+          <i class="fa-regular fa-copy mr-1"></i> Copy Pitch
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= RAW MARKDOWN PREVIEW MODAL ================= -->
+  <div x-show="showMarkdownModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div @click.away="showMarkdownModal = false" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i class="fa-brands fa-markdown text-indigo-400"></i>
+          applied_jobs.md (Generated Live from Browser Storage)
+        </h3>
+        <button @click="showMarkdownModal = false" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 max-h-[60vh] overflow-y-auto">
+        <pre class="text-xs text-slate-300 whitespace-pre-wrap font-mono" x-text="generateMarkdown()"></pre>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button @click="copyText(generateMarkdown(), 'Markdown')" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl">
+          <i class="fa-regular fa-copy mr-1"></i> Copy All Markdown
+        </button>
+        <button @click="downloadMarkdown()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl">
+          <i class="fa-solid fa-download mr-1"></i> Download .md
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Tiny IndexedDB helper to keep user's raw CV PDF purely in their own browser
+    const CvPdfStore = {
+      dbName: 'jobhunter_cv_store_v1',
+      storeName: 'files',
+      open() {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open(this.dbName, 1);
+          req.onupgradeneeded = () => req.result.createObjectStore(this.storeName);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async save(file) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.storeName, 'readwrite');
+          tx.objectStore(this.storeName).put(file, 'user_cv_pdf');
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => reject(tx.error);
+        });
+      },
+      async get() {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.storeName, 'readonly');
+          const req = tx.objectStore(this.storeName).get('user_cv_pdf');
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async remove() {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.storeName, 'readwrite');
+          tx.objectStore(this.storeName).delete('user_cv_pdf');
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => reject(tx.error);
+        });
+      }
+    };
+
+    const LS_KEYS = {
+      PROFILE: 'jobhunter_profile_v2',
+      SEARCH: 'jobhunter_search_v2',
+      APPLIED: 'jobhunter_applied_v2',
+    };
+
+    const DEFAULT_PROFILE = {
+      name: '',
+      email: '',
+      github: '',
+      linkedin: '',
+      phone: '',
+      location: 'Sri Lanka / Remote',
+      title: 'Software Engineer',
+      skills: [],
+      experience_summary: '',
+      custom_cv_text: '',
+      cv_file_name: ''
+    };
+
+    const DEFAULT_SEARCH = {
+      keywords: ['Software Engineer', 'Full Stack', 'React', 'Node.js'],
+      location: 'Sri Lanka',
+      date_filter: 'past_week',
+      max_count: 50,
+      include_remote: true
+    };
+
+    function jobApp() {
+      return {
+        activeTab: 'search',
+        dismissedBanner: false,
+        jobs: [],
+        trackerRecords: [],
+        trackerSearch: '',
+        activeSourceFilter: 'ALL',
+        loadingSearch: false,
+        uploadingCv: false,
+        searchStats: null,
+
+        keywordInput: '',
+        keywordPresets: [
+          'Software Engineer', 'Full Stack', 'Backend', 'Frontend',
+          'React', 'Node.js', 'Python', 'Java', '.NET',
+          'QA Engineer', 'DevOps', 'UI/UX', 'Data Analyst', 'Intern'
+        ],
+
+        portalLinks: [],
+        searchQuery: { ...DEFAULT_SEARCH, keywords: [...DEFAULT_SEARCH.keywords] },
+        profile: { ...DEFAULT_PROFILE },
+        skillsText: '',
+
+        // Modals
+        showReviewModal: false,
+        showPitchModal: false,
+        showMarkdownModal: false,
+        showManualModal: false,
+        activeJob: null,
+        activePitchText: '',
+        applicationNotes: '',
+        selectedPitchApp: null,
+        manualJob: { company: '', title: '', location: 'Colombo, Sri Lanka', source: 'LinkedIn', url: '', notes: '' },
+
+        toasts: [],
+
+        initApp() {
+          this.loadFromLocalStorage();
+          this.updatePortalLinks();
+        },
+
+        loadFromLocalStorage() {
+          try {
+            const p = localStorage.getItem(LS_KEYS.PROFILE);
+            if (p) {
+              this.profile = { ...DEFAULT_PROFILE, ...JSON.parse(p) };
+            }
+          } catch (e) { console.warn('Profile load error:', e); }
+          this.skillsText = (this.profile.skills || []).join(', ');
+
+          try {
+            const s = localStorage.getItem(LS_KEYS.SEARCH);
+            if (s) {
+              const parsed = JSON.parse(s);
+              this.searchQuery = {
+                ...DEFAULT_SEARCH,
+                ...parsed,
+                keywords: Array.isArray(parsed.keywords) ? parsed.keywords : DEFAULT_SEARCH.keywords
+              };
+            }
+          } catch (e) { console.warn('Search settings load error:', e); }
+
+          try {
+            const a = localStorage.getItem(LS_KEYS.APPLIED);
+            if (a) {
+              const parsed = JSON.parse(a);
+              this.trackerRecords = Array.isArray(parsed) ? parsed : [];
+            }
+          } catch (e) { console.warn('Applied jobs load error:', e); }
+        },
+
+        saveSearchSettings() {
+          try {
+            localStorage.setItem(LS_KEYS.SEARCH, JSON.stringify(this.searchQuery));
+          } catch (e) {}
+        },
+
+        persistApplied() {
+          try {
+            localStorage.setItem(LS_KEYS.APPLIED, JSON.stringify(this.trackerRecords));
+          } catch (e) {
+            this.showToast('LocalStorage full! Export backup JSON.', 'error');
+          }
+        },
+
+        persistProfile() {
+          try {
+            localStorage.setItem(LS_KEYS.PROFILE, JSON.stringify(this.profile));
+          } catch (e) {
+            this.showToast('Could not save profile to localStorage.', 'error');
+          }
+        },
+
+        getInitials() {
+          const n = (this.profile.name || '').trim();
+          if (!n) return '?';
+          const parts = n.split(/\s+/);
+          return (parts[0][0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
+        },
+
+        showToast(message, type = 'success', icon = 'fa-solid fa-check') {
+          const id = Date.now() + Math.random();
+          this.toasts.push({ id, message, type, icon });
+          setTimeout(() => {
+            this.toasts = this.toasts.filter(t => t.id !== id);
+          }, 3500);
+        },
+
+        // Keyword chips helpers
+        hasKeyword(kw) {
+          return this.searchQuery.keywords.some(k => k.toLowerCase() === kw.toLowerCase());
+        },
+
+        addKeywordFromInput() {
+          const raw = (this.keywordInput || '').trim();
+          if (!raw) return;
+          const parts = raw.split(/[,;|]+/).map(s => s.trim()).filter(Boolean);
+          let added = 0;
+          for (const p of parts) {
+            if (!this.hasKeyword(p)) {
+              this.searchQuery.keywords.push(p);
+              added++;
+            }
+          }
+          this.keywordInput = '';
+          if (added > 0) {
+            this.saveSearchSettings();
+            this.updatePortalLinks();
+          }
+        },
+
+        removeKeyword(idx) {
+          this.searchQuery.keywords.splice(idx, 1);
+          this.saveSearchSettings();
+          this.updatePortalLinks();
+        },
+
+        toggleKeyword(kw) {
+          const idx = this.searchQuery.keywords.findIndex(k => k.toLowerCase() === kw.toLowerCase());
+          if (idx >= 0) {
+            this.searchQuery.keywords.splice(idx, 1);
+          } else {
+            this.searchQuery.keywords.push(kw);
+          }
+          this.saveSearchSettings();
+          this.updatePortalLinks();
+        },
+
+        clearKeywords() {
+          this.searchQuery.keywords = [];
+          this.saveSearchSettings();
+          this.updatePortalLinks();
+        },
+
+        setLocation(loc) {
+          this.searchQuery.location = loc;
+          this.saveSearchSettings();
+          this.updatePortalLinks();
+        },
+
+        isSriLankaSelected() {
+          const loc = (this.searchQuery.location || '').toLowerCase();
+          return ['sri lanka', 'srilanka', 'colombo', 'kandy', 'galle', 'negombo', 'gampaha', 'jaffna', 'matara', 'kurunegala', 'dehiwala', 'kalutara'].some(t => loc.includes(t));
+        },
+
+        updatePortalLinks() {
+          const primaryKw = this.searchQuery.keywords[0] || 'Software Engineer';
+          const orKw = (this.searchQuery.keywords.slice(0, 3).join(' OR ')) || 'Software Engineer';
+          const loc = (this.searchQuery.location || 'Remote').trim();
+          let f_tpr = 'r604800';
+          if (this.searchQuery.date_filter === 'past_24h') f_tpr = 'r86400';
+          else if (this.searchQuery.date_filter === 'past_3d') f_tpr = 'r259200';
+          else if (this.searchQuery.date_filter === 'past_month') f_tpr = 'r2592000';
+
+          const liUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(orKw)}&location=${encodeURIComponent(loc)}&f_TPR=${f_tpr}${loc.toLowerCase() === 'remote' ? '&f_WT=2' : ''}`;
+          const links = [{ name: 'LinkedIn', url: liUrl, icon: 'fa-brands fa-linkedin' }];
+
+          if (this.isSriLankaSelected()) {
+            links.push(
+              { name: 'Rooster.jobs', url: `https://rooster.jobs/?search=${encodeURIComponent(primaryKw)}`, icon: 'fa-solid fa-feather-pointed' },
+              { name: 'TopJobs.lk', url: 'https://www.topjobs.lk/applicant/vacancybyfunctionalarea.jsp?FA=SDQ', icon: 'fa-solid fa-briefcase' },
+              { name: 'XpressJobs.lk', url: `https://xpress.jobs/jobs?search=${encodeURIComponent(primaryKw)}`, icon: 'fa-solid fa-bolt' }
+            );
+          }
+          this.portalLinks = links;
+        },
+
+        normalizeKey(company, title) {
+          const c = (company || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const t = (title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          return `${c}_${t}`;
+        },
+
+        async runJobSearch() {
+          // Commit any text currently typed in the keyword input box!
+          this.addKeywordFromInput();
+          this.saveSearchSettings();
+          this.updatePortalLinks();
+
+          this.loadingSearch = true;
+          this.activeSourceFilter = 'ALL';
+
+          try {
+            const appliedUrls = this.trackerRecords.map(r => r.url).filter(Boolean);
+            const appliedKeys = this.trackerRecords.map(r => this.normalizeKey(r.company, r.title));
+
+            const payload = {
+              keywords: this.searchQuery.keywords,
+              location: this.searchQuery.location || 'Remote',
+              date_filter: this.searchQuery.date_filter,
+              max_count: Number(this.searchQuery.max_count) || 50,
+              include_remote: Boolean(this.searchQuery.include_remote),
+              profile: this.profile,
+              applied_urls: appliedUrls,
+              applied_keys: appliedKeys
+            };
+
+            const resp = await fetch('/api/jobs/search', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const data = await resp.json();
+
+            this.jobs = data.jobs || [];
+            if (Array.isArray(data.portal_links) && data.portal_links.length > 0) {
+              this.portalLinks = data.portal_links;
+            }
+            this.searchStats = {
+              total_fetched: data.total_fetched || 0,
+              skipped_already_applied: data.skipped_already_applied || 0,
+              source_counts: data.source_counts || {},
+              is_sri_lanka: Boolean(data.is_sri_lanka)
+            };
+
+            this.showToast(`Found ${this.jobs.length} matching jobs!`, 'success', 'fa-solid fa-bolt');
+          } catch (e) {
+            console.error(e);
+            this.showToast('Failed to fetch jobs. Please try again.', 'error', 'fa-solid fa-triangle-exclamation');
+          } finally {
+            this.loadingSearch = false;
+          }
+        },
+
+        filteredJobs() {
+          if (this.activeSourceFilter === 'ALL') return this.jobs;
+          return this.jobs.filter(j => j.source === this.activeSourceFilter);
+        },
+
+        dismissJob(jobId) {
+          this.jobs = this.jobs.filter(j => j.id !== jobId);
+        },
+
+        openReviewModal(job) {
+          this.activeJob = job;
+          this.activePitchText = job.pitch?.cover_letter || '';
+          this.applicationNotes = `Found via ${job.source} (${job.location})`;
+          this.showReviewModal = true;
+        },
+
+        formatNow() {
+          const d = new Date();
+          const pad = n => String(n).padStart(2, '0');
+          return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        },
+
+        confirmAndRecordApplication() {
+          if (!this.activeJob) return;
+          const entry = {
+            id: 'app_' + Date.now(),
+            date_applied: this.formatNow(),
+            company: (this.activeJob.company || '').trim(),
+            title: (this.activeJob.title || '').trim(),
+            location: (this.activeJob.location || 'Remote').trim(),
+            source: (this.activeJob.source || 'Web').trim(),
+            url: (this.activeJob.url || '').trim(),
+            status: 'Applied',
+            notes: this.applicationNotes || '',
+            cover_letter: this.activePitchText || ''
+          };
+
+          this.trackerRecords.unshift(entry);
+          this.persistApplied();
+          this.jobs = this.jobs.filter(j => j.id !== this.activeJob.id);
+          this.showReviewModal = false;
+          this.showToast(`Recorded ${entry.company} in your browser tracker!`, 'success', 'fa-solid fa-circle-check');
+        },
+
+        saveManualJob() {
+          if (!this.manualJob.company || !this.manualJob.title) return;
+          const entry = {
+            id: 'app_' + Date.now(),
+            date_applied: this.formatNow(),
+            company: this.manualJob.company.trim(),
+            title: this.manualJob.title.trim(),
+            location: (this.manualJob.location || 'Sri Lanka').trim(),
+            source: (this.manualJob.source || 'Manual').trim(),
+            url: (this.manualJob.url || '').trim(),
+            status: 'Applied',
+            notes: (this.manualJob.notes || '').trim(),
+            cover_letter: ''
+          };
+          this.trackerRecords.unshift(entry);
+          this.persistApplied();
+          this.manualJob = { company: '', title: '', location: 'Colombo, Sri Lanka', source: 'LinkedIn', url: '', notes: '' };
+          this.showManualModal = false;
+          this.showToast(`Logged ${entry.company} — ${entry.title}!`, 'success');
+        },
+
+        filteredTrackerRecords() {
+          const q = (this.trackerSearch || '').trim().toLowerCase();
+          if (!q) return this.trackerRecords;
+          return this.trackerRecords.filter(r =>
+            `${r.company} ${r.title} ${r.location} ${r.source} ${r.status} ${r.notes}`.toLowerCase().includes(q)
+          );
+        },
+
+        countStatus(st) {
+          return this.trackerRecords.filter(r => r.status === st).length;
+        },
+
+        updateStatus(appId, newStatus) {
+          const item = this.trackerRecords.find(r => r.id === appId);
+          if (item) {
+            item.status = newStatus;
+            this.persistApplied();
+            this.showToast(`Status updated to ${newStatus}`, 'info');
+          }
+        },
+
+        deleteTracked(appId) {
+          if (!confirm('Remove this application from your tracker?')) return;
+          this.trackerRecords = this.trackerRecords.filter(r => r.id !== appId);
+          this.persistApplied();
+          this.showToast('Application removed', 'info');
+        },
+
+        viewAppDetails(app) {
+          this.selectedPitchApp = app;
+          this.showPitchModal = true;
+        },
+
+        generateMarkdown() {
+          const lines = [
+            '# Job Application Tracker',
+            '',
+            `> Exported: ${this.formatNow()} | Total Tracked: **${this.trackerRecords.length}**`,
+            '',
+            '## Summary Table',
+            '',
+            '| Date | Company | Role | Location | Source | Status | Link |',
+            '| :--- | :--- | :--- | :--- | :--- | :--- | :--- |'
+          ];
+          for (const r of this.trackerRecords) {
+            const link = r.url ? `[View Posting](${r.url})` : 'Direct/Email';
+            lines.push(`| ${r.date_applied || ''} | **${r.company || ''}** | ${r.title || ''} | ${r.location || ''} | ${r.source || ''} | \`${r.status || 'Applied'}\` | ${link} |`);
+          }
+          lines.push('', '---', '', '## Detailed Application Logs & Pitch Records', '');
+          for (const r of this.trackerRecords) {
+            lines.push(`### ${r.company || ''} - ${r.title || ''}`);
+            lines.push(`- **Applied On**: ${r.date_applied || ''}`);
+            lines.push(`- **Status**: \`${r.status || 'Applied'}\``);
+            lines.push(`- **Location**: ${r.location || ''}`);
+            if (r.url) lines.push(`- **URL**: ${r.url}`);
+            if (r.notes) lines.push(`- **Notes**: ${r.notes}`);
+            if (r.cover_letter) {
+              lines.push('', '**Tailored Pitch / Cover Letter Used:**', '```text', r.cover_letter.trim(), '```');
+            }
+            lines.push('', '---', '');
+          }
+          return lines.join('\n');
+        },
+
+        downloadMarkdown() {
+          const blob = new Blob([this.generateMarkdown()], { type: 'text/markdown;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'applied_jobs.md';
+          a.click();
+          URL.revokeObjectURL(url);
+          this.showToast('Downloaded applied_jobs.md!', 'success', 'fa-solid fa-download');
+        },
+
+        exportBackupJson() {
+          const bundle = {
+            version: 2,
+            exported_at: new Date().toISOString(),
+            profile: this.profile,
+            searchQuery: this.searchQuery,
+            applied: this.trackerRecords
+          };
+          const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'jobhunter_backup.json';
+          a.click();
+          URL.revokeObjectURL(url);
+          this.showToast('Exported JSON backup!', 'success');
+        },
+
+        importBackupJson(event) {
+          const file = event.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const data = JSON.parse(reader.result);
+              if (data.profile) {
+                this.profile = { ...DEFAULT_PROFILE, ...data.profile };
+                this.skillsText = (this.profile.skills || []).join(', ');
+                this.persistProfile();
+              }
+              if (data.searchQuery) {
+                this.searchQuery = { ...DEFAULT_SEARCH, ...data.searchQuery };
+                this.saveSearchSettings();
+                this.updatePortalLinks();
+              }
+              if (Array.isArray(data.applied)) {
+                this.trackerRecords = data.applied;
+                this.persistApplied();
+              }
+              this.showToast('Backup restored to your browser!', 'success');
+            } catch (e) {
+              this.showToast('Invalid backup JSON file.', 'error');
+            }
+            event.target.value = '';
+          };
+          reader.readAsText(file);
+        },
+
+        async handleCvFileUpload(event) {
+          const file = event.target.files?.[0];
+          if (!file) return;
+
+          if (file.size > 4.5 * 1024 * 1024) {
+            this.showToast('File too large (max 4.5 MB).', 'error');
+            event.target.value = '';
+            return;
+          }
+
+          this.uploadingCv = true;
+          try {
+            // 1. Save PDF file locally inside the user's own browser IndexedDB
+            await CvPdfStore.save(file);
+
+            // 2. Statelessly parse text & skills on backend (nothing written to server)
+            const formData = new FormData();
+            formData.append('file', file);
+            const resp = await fetch('/api/parse-cv', { method: 'POST', body: formData });
+            const data = await resp.json();
+
+            if (!resp.ok) throw new Error(data.detail || 'Parse failed');
+
+            this.profile.cv_file_name = data.filename || file.name;
+            if (data.text) {
+              this.profile.custom_cv_text = data.text;
+            }
+
+            // Merge auto-detected skills
+            const currentSkills = this.skillsText.split(',').map(s => s.trim()).filter(Boolean);
+            const mergedSkills = Array.from(new Set([...currentSkills, ...(data.extracted_skills || [])])).sort();
+            this.profile.skills = mergedSkills;
+            this.skillsText = mergedSkills.join(', ');
+
+            // Auto-fill empty contact fields from CV
+            const det = data.detected_fields || {};
+            if (!this.profile.name && det.name) this.profile.name = det.name;
+            if (!this.profile.email && det.email) this.profile.email = det.email;
+            if (!this.profile.phone && det.phone) this.profile.phone = det.phone;
+            if (!this.profile.github && det.github) this.profile.github = det.github;
+            if (!this.profile.linkedin && det.linkedin) this.profile.linkedin = det.linkedin;
+
+            this.persistProfile();
+            const skillCount = (data.extracted_skills || []).length;
+            this.showToast(`CV saved locally! Auto-extracted ${skillCount} skills.`, 'success', 'fa-solid fa-file-circle-check');
+          } catch (e) {
+            console.error(e);
+            this.showToast('CV parse error: ' + e.message, 'error');
+          } finally {
+            this.uploadingCv = false;
+            event.target.value = '';
+          }
+        },
+
+        async openLocalCvPdf() {
+          try {
+            const file = await CvPdfStore.get();
+            if (!file) {
+              this.showToast('CV file not found in browser storage. Please re-upload.', 'error');
+              return;
+            }
+            const url = URL.createObjectURL(file);
+            window.open(url, '_blank');
+          } catch (e) {
+            this.showToast('Could not open local CV file.', 'error');
+          }
+        },
+
+        async deleteCvFile() {
+          if (!confirm('Remove attached CV file from your browser?')) return;
+          try {
+            await CvPdfStore.remove();
+            this.profile.cv_file_name = '';
+            this.persistProfile();
+            this.showToast('CV file removed from browser storage', 'info');
+          } catch (e) {
+            this.showToast('Failed to remove file', 'error');
+          }
+        },
+
+        saveProfile() {
+          this.profile.skills = (this.skillsText || '').split(',').map(s => s.trim()).filter(Boolean);
+          this.persistProfile();
+          this.showToast('Profile saved privately in your browser!', 'success');
+        },
+
+        async clearAllLocalData() {
+          if (!confirm('Clear your saved profile, CV, search preferences, and applied job history from this browser?')) return;
+          localStorage.removeItem(LS_KEYS.PROFILE);
+          localStorage.removeItem(LS_KEYS.SEARCH);
+          localStorage.removeItem(LS_KEYS.APPLIED);
+          try { await CvPdfStore.remove(); } catch (e) {}
+          this.profile = { ...DEFAULT_PROFILE };
+          this.skillsText = '';
+          this.searchQuery = { ...DEFAULT_SEARCH, keywords: [...DEFAULT_SEARCH.keywords] };
+          this.trackerRecords = [];
+          this.jobs = [];
+          this.searchStats = null;
+          this.updatePortalLinks();
+          this.showToast('All browser data cleared.', 'info');
+        },
+
+        copyText(text, label = 'Content') {
+          if (!text) {
+            this.showToast(`${label} is empty — set it in Profile & CV`, 'info');
+            return;
+          }
+          navigator.clipboard.writeText(text);
+          this.showToast(`${label} copied to clipboard!`, 'success', 'fa-regular fa-clipboard');
+        }
+      };
+    }
+  </script>
+</body>
+</html>
